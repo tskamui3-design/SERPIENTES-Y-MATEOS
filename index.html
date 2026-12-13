@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Serpientes, Escaleras y Trivia (100 Casillas)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --p1: #38bdf8;
+      --p2: #f472b6;
+      --ladder: #22c55e;
+      --snake: #ef4444;
+      --bonus: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 12px;
+      height: 100%;
+      padding: 12px;
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .app {
+        grid-template-columns: 1fr;
+        grid-template-rows: 1fr auto;
+      }
+      .sidebar {
+        flex-direction: row !important;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+      }
+    }
+
+    .board-wrapper {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--panel);
+      border-radius: 20px;
+      padding: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+      overflow: hidden;
+    }
+
+    .board-stage {
+      position: relative;
+      width: min(100%, calc(100vh - 44px));
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 3px solid #475569;
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .board-stage {
+        width: min(100%, calc(100vh - 265px));
+      }
+    }
+
+    /* Capa 1: Tablero dibujado de fondo */
+    .board-art-bg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background-size: cover;
+      background-position: center;
+    }
+
+    /* Capa 2: Cuadrícula de 100 casillas semitransparentes */
+    .board-grid {
+      position: relative;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      grid-template-rows: repeat(10, 1fr);
+      gap: 3px;
+      padding: 4px;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cell {
+      position: relative;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.24);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 2px 4px;
+      font-weight: 800;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+      backdrop-filter: none;
+    }
+
+    .cell:nth-child(even) {
+      background: rgba(30, 41, 59, 0.24);
+    }
+
+    .cell.start {
+      background: rgba(37, 99, 235, 0.72);
+      border-color: #93c5fd;
+    }
+
+    .cell.goal {
+      background: rgba(217, 119, 6, 0.82);
+      border-color: #fde047;
+    }
+
+    .cell.ladder-start {
+      border-color: #4ade80;
+      background: rgba(22, 163, 74, 0.42);
+    }
+
+    .cell.snake-start {
+      border-color: #f87171;
+      background: rgba(220, 38, 38, 0.42);
+    }
+
+    .cell.bonus-cell {
+      border-color: #fbbf24;
+      background: rgba(217, 119, 6, 0.42);
+    }
+
+    .cell-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: clamp(9px, 1.25vw, 13px);
+      line-height: 1;
+    }
+
+    .cell-badge {
+      font-size: clamp(7px, 0.9vw, 10px);
+      padding: 1px 3px;
+      border-radius: 4px;
+      font-weight: 800;
+    }
+
+    .badge-ladder { background: rgba(20, 83, 45, 0.85); color: #86efac; }
+    .badge-snake  { background: rgba(127, 29, 29, 0.85); color: #fca5a5; }
+
+    .cell-icon {
+      text-align: center;
+      font-size: clamp(11px, 1.5vw, 16px);
+      line-height: 1;
+    }
+
+    /* Capa 3: Líneas de escaleras y serpientes */
+    .connections-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    /* Capa 4: Fichas de jugadores */
+    .token {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.65);
+      border: 2px solid #fff;
+      z-index: 5;
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.2s ease;
+      transform: translate(-50%, -50%);
+    }
+
+    .token.p1 { background: var(--p1); }
+    .token.p2 { background: var(--p2); }
+
+    .token.active-turn {
+      transform: translate(-50%, -50%) scale(1.22);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.6), 0 4px 12px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Panel Lateral */
+    .sidebar {
+      background: var(--panel);
+      border-radius: 20px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .title-box h1 {
+      margin: 0;
+      font-size: 19px;
+      line-height: 1.2;
+    }
+
+    .title-box p {
+      margin: 3px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .players-box {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .player-card {
+      background: var(--panel-light);
+      border-radius: 14px;
+      padding: 8px 10px;
+      border: 2px solid transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .player-card.active {
+      border-color: #fff;
+      background: #3b4c66;
+    }
+
+    .player-info {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .player-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      border: 2px solid #fff;
+    }
+
+    .player-meta strong { display: block; font-size: 14px; }
+    .player-meta span { font-size: 12px; color: var(--muted); }
+
+    .shield-pill {
+      background: rgba(245, 158, 11, 0.2);
+      border: 1px solid var(--bonus);
+      color: #fcd34d;
+      padding: 4px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .dice-section {
+      background: #162033;
+      border-radius: 16px;
+      padding: 12px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .turn-banner {
+      font-size: 14px;
+      font-weight: 800;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+    }
+
+    .dice-display {
+      width: 68px;
+      height: 68px;
+      border-radius: 16px;
+      background: #fff;
+      color: #0f172a;
+      font-size: 36px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+
+    .dice-display.rolling { animation: shake 0.35s infinite; }
+
+    @keyframes shake {
+      0%, 100% { transform: rotate(0deg) scale(1.05); }
+      25% { transform: rotate(-12deg) scale(1.1); }
+      50% { transform: rotate(12deg) scale(1.05); }
+      75% { transform: rotate(-8deg) scale(1.1); }
+    }
+
+    .btn-roll {
+      width: 100%;
+      min-height: 56px;
+      border: none;
+      border-radius: 14px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1);
+      color: #fff;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .btn-roll:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-log {
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.05);
+      padding: 7px 9px;
+      border-radius: 10px;
+      min-height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+      font-size: 11px;
+      text-align: center;
+    }
+
+    .legend div {
+      background: rgba(255, 255, 255, 0.05);
+      padding: 5px 3px;
+      border-radius: 8px;
+    }
+
+    .btn-reset {
+      background: transparent;
+      border: 1px solid #475569;
+      color: var(--muted);
+      padding: 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* Modales */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      z-index: 50;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal-card {
+      background: var(--panel);
+      border: 2px solid #475569;
+      border-radius: 24px;
+      width: 100%;
+      max-width: 620px;
+      padding: 24px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+
+    .modal-tag {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 10px;
+    }
+
+    .tag-ladder { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .tag-snake  { background: rgba(239, 68, 68, 0.2); color: #fca5a5; }
+    .tag-bonus  { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+
+    .modal-subtitle { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+    .modal-question { font-size: clamp(20px, 2.8vw, 24px); font-weight: 800; margin: 0 0 18px; }
+
+    .options-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+
+    @media (max-width: 560px) { .options-grid { grid-template-columns: 1fr; } }
+
+    .option-btn {
+      min-height: 60px;
+      padding: 12px 16px;
+      border-radius: 14px;
+      border: 2px solid #475569;
+      background: #273549;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 700;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .option-btn.correct { background: #15803d; border-color: #4ade80; }
+    .option-btn.wrong { background: #b91c1c; border-color: #f87171; }
+
+    .modal-feedback {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      font-size: 16px;
+      font-weight: 700;
+      display: none;
+      text-align: center;
+    }
+
+    .modal-feedback.show { display: block; }
+
+    .btn-continue {
+      margin-top: 14px;
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: 14px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 18px;
+      font-weight: 800;
+      cursor: pointer;
+      display: none;
+    }
+
+    .btn-continue.show { display: block; }
+
+    .shield-use-box {
+      margin-bottom: 14px;
+      padding: 12px;
+      border-radius: 14px;
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid var(--bonus);
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .shield-use-box.show { display: flex; }
+
+    .btn-shield {
+      background: var(--bonus);
+      color: #0f172a;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Tablero -->
+    <div class="board-wrapper">
+      <div class="board-stage" id="boardStage">
+        <!-- CAPA DE DIBUJO DE FONDO (Ilustración SVG integrada) -->
+        <div class="board-art-bg" id="boardArtBg">
+          <svg viewBox="0 0 1000 1000" width="100%" height="100%" preserveAspectRatio="none">
+            <defs>
+              <linearGradient id="skyGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#1e3a8a" />
+                <stop offset="45%" stop-color="#0284c7" />
+                <stop offset="100%" stop-color="#38bdf8" />
+              </linearGradient>
+              <linearGradient id="grassGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#15803d" />
+                <stop offset="100%" stop-color="#14532d" />
+              </linearGradient>
+            </defs>
+
+            <!-- Cielo y Sol -->
+            <rect width="1000" height="650" fill="url(#skyGrad)" />
+            <circle cx="850" cy="140" r="75" fill="#fde047" opacity="0.9" />
+            <circle cx="850" cy="140" r="105" fill="#fef08a" opacity="0.3" />
+
+            <!-- Nubes -->
+            <g fill="#ffffff" opacity="0.55">
+              <circle cx="200" cy="150" r="45" /><circle cx="250" cy="140" r="55" /><circle cx="305" cy="155" r="40" />
+              <circle cx="520" cy="210" r="35" /><circle cx="565" cy="200" r="45" /><circle cx="610" cy="215" r="35" />
+            </g>
+
+            <!-- Montañas lejanas -->
+            <polygon points="0,580 180,260 390,580" fill="#475569" />
+            <polygon points="180,260 130,350 180,335 230,350" fill="#f8fafc" />
+            <polygon points="260,580 510,210 760,580" fill="#334155" />
+            <polygon points="510,210 445,315 510,295 575,315" fill="#f8fafc" />
+            <polygon points="620,580 860,290 1000,520 1000,580" fill="#475569" />
+
+            <!-- Pradera y colinas -->
+            <path d="M0,540 Q300,480 600,550 T1000,520 L1000,1000 L0,1000 Z" fill="url(#grassGrad)" />
+            <path d="M0,690 Q450,620 1000,710 L1000,1000 L0,1000 Z" fill="#166534" />
+
+            <!-- Río serpenteante -->
+            <path d="M 680,550 C 520,640 820,730 560,830 C 350,910 620,960 480,1000 L 630,1000 C 760,950 510,900 710,820 C 960,720 670,630 780,550 Z"
+                  fill="#0ea5e9" opacity="0.75" />
+
+            <!-- Árboles estilizados -->
+            <g>
+              <rect x="115" y="760" width="22" height="70" fill="#78350f" />
+              <circle cx="126" cy="735" r="48" fill="#22c55e" />
+              <circle cx="95" cy="755" r="35" fill="#16a34a" />
+              <circle cx="155" cy="755" r="35" fill="#15803d" />
+
+              <rect x="865" y="790" width="24" height="75" fill="#78350f" />
+              <circle cx="877" cy="760" r="52" fill="#22c55e" />
+              <circle cx="845" cy="780" r="38" fill="#16a34a" />
+            </g>
+
+            <!-- Castillo en la cima superior izquierda (cerca de casilla 100) -->
+            <g transform="translate(55, 65)">
+              <rect x="20" y="55" width="110" height="85" fill="#cbd5e1" />
+              <rect x="10" y="30" width="32" height="110" fill="#94a3b8" />
+              <rect x="108" y="30" width="32" height="110" fill="#94a3b8" />
+              <polygon points="8,30 26,5 44,30" fill="#ef4444" />
+              <polygon points="106,30 124,5 142,30" fill="#ef4444" />
+              <rect x="60" y="95" width="30" height="45" rx="15" fill="#475569" />
+            </g>
+          </svg>
+        </div>
+
+        <div class="board-grid" id="boardGrid"></div>
+        <svg class="connections-layer" id="connectionsSvg"></svg>
+        <div class="token p1 active-turn" id="token0">🚀</div>
+        <div class="token p2" id="token1">🦖</div>
+      </div>
+    </div>
+
+    <!-- Panel lateral -->
+    <aside class="sidebar">
+      <div class="title-box">
+        <h1>🎲 Trivia 100 Casillas</h1>
+        <p>Sube escaleras y evita serpientes con trivia</p>
+      </div>
+
+      <div class="players-box">
+        <div class="player-card active" id="cardP0">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p1);">🚀</div>
+            <div class="player-meta">
+              <strong>Jugador 1</strong>
+              <span id="posP0">Casilla 1 / 100</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP0">🛡️ 0</div>
+        </div>
+
+        <div class="player-card" id="cardP1">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p2);">🦖</div>
+            <div class="player-meta">
+              <strong>Jugador 2</strong>
+              <span id="posP1">Casilla 1 / 100</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP1">🛡️ 0</div>
+        </div>
+      </div>
+
+      <div class="dice-section">
+        <div class="turn-banner" id="turnBanner">Turno: Jugador 1 🚀</div>
+        <div class="dice-display" id="diceDisplay">🎲</div>
+        <button class="btn-roll" id="btnRoll">Lanzar Dado</button>
+        <div class="status-log" id="statusLog">Toca "Lanzar Dado" para comenzar la partida.</div>
+      </div>
+
+      <div class="legend">
+        <div>🪜 Escalera<br><small style="color:#86efac">Acierta = Subes</small></div>
+        <div>🐍 Serpiente<br><small style="color:#fca5a5">Acierta = Te salvas</small></div>
+        <div>⭐ Comodín<br><small style="color:#fcd34d">Acierta = 🛡️ / +3</small></div>
+      </div>
+
+      <button class="btn-reset" id="btnReset">🔄 Reiniciar partida</button>
+    </aside>
+  </div>
+
+  <!-- Modal de Pregunta -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-card">
+      <div class="modal-tag" id="modalTag">🪜 ESCALERA</div>
+      <div class="modal-subtitle" id="modalSubtitle">Responde correctamente para subir</div>
+
+      <div class="shield-use-box" id="shieldUseBox">
+        <span style="font-size:14px; font-weight:700; color:#fde68a;">Tienes un Escudo 🛡️ disponible para evitar la serpiente.</span>
+        <button class="btn-shield" id="btnUseShield">Usar Escudo</button>
+      </div>
+
+      <h2 class="modal-question" id="modalQuestion">¿Pregunta?</h2>
+      <div class="options-grid" id="optionsGrid"></div>
+      <div class="modal-feedback" id="modalFeedback"></div>
+      <button class="btn-continue" id="btnContinue">Continuar</button>
+    </div>
+  </div>
+
+  <!-- Modal de Victoria -->
+  <div class="modal-backdrop" id="winBackdrop">
+    <div class="modal-card" style="text-align:center;">
+      <div style="font-size:64px; margin-bottom:8px;">🏆</div>
+      <h2 class="modal-question" id="winTitle" style="margin-bottom:8px;">¡Ganó Jugador 1!</h2>
+      <p class="modal-subtitle" id="winStats" style="font-size:16px; margin-bottom:20px;">¡Llegó a la casilla 100!</p>
+      <button class="btn-roll" id="btnPlayAgain">Jugar otra vez</button>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================
+    // OPCIONAL: PON AQUÍ LA RUTA DE UNA IMAGEN DIBUJADA PROPIA
+    // Ejemplo: const CUSTOM_BG_IMAGE = "mi_dibujo.png";
+    // Si lo dejas en "", se muestra el paisaje dibujado en SVG.
+    // =========================================================
+    const CUSTOM_BG_IMAGE = "FONDOPEZ.jpg";
+
+    if (CUSTOM_BG_IMAGE) {
+      const bgEl = document.getElementById("boardArtBg");
+      bgEl.innerHTML = "";
+      bgEl.style.backgroundImage = `url('${CUSTOM_BG_IMAGE}')`;
+    }
+
+    // =========================================================
+    // 1. CONFIGURACIÓN DEL TABLERO DE 100 CASILLAS (10x10)
+    // =========================================================
+    const GRID_SIZE = 10;
+    const TOTAL_CELLS = 100;
+
+    // 8 Escaleras: inicio -> destino
+    const LADDERS = {
+      4: 25,
+      13: 46,
+      22: 58,
+      33: 49,
+      42: 63,
+      50: 69,
+      62: 81,
+      74: 92
+    };
+
+    // 8 Serpientes: cabeza -> cola
+    const SNAKES = {
+      27: 5,
+      40: 18,
+      54: 31,
+      66: 45,
+      76: 58,
+      89: 53,
+      95: 72,
+      99: 41
+    };
+
+    // Casillas comodín repartidas en el recorrido
+    const BONUS_CELLS = [9, 16, 29, 37, 48, 57, 68, 79, 86, 94];
+
+    // =========================================================
+    // 2. BANCO DE PREGUNTAS
+    // =========================================================
+    const QUESTIONS = [
+      // --- MATEMÁTICAS ---
+      { category: "Matemáticas", q: "¿Cuánto es 9 × 6?", options: ["54", "45", "63", "56"], answer: 0 },
+      { category: "Matemáticas", q: "Si repartes 24 dulces en partes iguales entre 4 niños, ¿cuántos le tocan a cada uno?", options: ["5", "6", "7", "8"], answer: 1 },
+      { category: "Matemáticas", q: "¿Qué número sigue en la serie: 15, 30, 45, 60, ___?", options: ["65", "70", "75", "80"], answer: 2 },
+      { category: "Matemáticas", q: "Si compras un cuaderno de $38 y pagas con un billete de $100, ¿cuánto te dan de cambio?", options: ["$52", "$62", "$68", "$72"], answer: 1 },
+      { category: "Matemáticas", q: "¿Cuántos lados tiene un hexágono?", options: ["5", "6", "7", "8"], answer: 1 },
+      { category: "Matemáticas", q: "¿Cuánto es la mitad de 150?", options: ["65", "70", "75", "85"], answer: 2 },
+      { category: "Matemáticas", q: "En el número 4,829, ¿qué valor representa el 8?", options: ["8 unidades", "80", "800", "8,000"], answer: 2 },
+      { category: "Matemáticas", q: "Una caja tiene 6 filas con 5 lápices en cada fila. ¿Cuántos lápices hay en total?", options: ["25", "30", "35", "11"], answer: 1 },
+
+      // --- CIENCIAS NATURALES Y MUNDO MARINO ---
+      { category: "Ciencias", q: "¿Cómo se llaman los órganos por donde respiran los peces bajo el agua?", options: ["Pulmones", "Branquias", "Aletas", "Escamas"], answer: 1 },
+      { category: "Ciencias", q: "¿Cuál de estos animales marinos NO es un pez, sino un mamífero?", options: ["Tiburón blanco", "Pez payaso", "Delfín", "Atún"], answer: 2 },
+      { category: "Ciencias", q: "¿Cuántos brazos o tentáculos tiene un pulpo?", options: ["6", "8", "10", "12"], answer: 1 },
+      { category: "Ciencias", q: "¿Qué necesitan las plantas verdes para fabricar su propio alimento con la luz del Sol?", options: ["Fotosíntesis", "Digestión", "Evaporación", "Hibernación"], answer: 0 },
+      { category: "Ciencias", q: "¿Cuál es el animal terrestre más rápido del mundo?", options: ["León", "Guepardo", "Caballo", "Canguro"], answer: 1 },
+      { category: "Ciencias", q: "¿Cómo se llaman los animales que nacen de un huevo?", options: ["Vivíparos", "Ovíparos", "Mamíferos", "Vertebrados"], answer: 1 },
+      { category: "Ciencias", q: "¿Qué planeta es conocido como el 'planeta rojo'?", options: ["Venus", "Júpiter", "Marte", "Mercurio"], answer: 2 },
+      { category: "Ciencias", q: "¿Cuál de estos materiales es atraído por un imán?", options: ["Madera", "Plástico", "Hierro", "Vidrio"], answer: 2 },
+
+      // --- LENGUA Y LECTURA ---
+      { category: "Lengua", q: "¿Cuál palabra es el antónimo (lo contrario) de 'antiguo'?", options: ["Viejo", "Moderno", "Grande", "Roto"], answer: 1 },
+      { category: "Lengua", q: "¿Qué tipo de palabra es 'nadar'?", options: ["Un sustantivo", "Un adjetivo", "Un verbo", "Un artículo"], answer: 2 },
+      { category: "Lengua", q: "¿Cuál palabra está escrita con la ortografía correcta?", options: ["Balleña", "Ballena", "Bayena", "Vallena"], answer: 1 },
+      { category: "Lengua", q: "En la oración 'El pez naranja nada rápido', ¿qué palabra describe cómo es el pez?", options: ["Pez", "Nada", "Naranja", "El"], answer: 2 },
+      { category: "Lengua", q: "¿Cómo se llama el grupo de palabras que se escriben igual o parecido y tienen el mismo significado?", options: ["Sinónimos", "Antónimos", "Rimas", "Sílabas"], answer: 0 },
+      { category: "Lengua", q: "¿Cuál de estas palabras es un sustantivo propio y debe ir con mayúscula?", options: ["río", "escuela", "méxico", "tortuga"], answer: 2 },
+
+      // --- GEOGRAFÍA, LÓGICA Y CULTURA ---
+      { category: "Mundo", q: "¿Cuál es el río más caudaloso del mundo, ubicado en Sudamérica?", options: ["Río Nilo", "Río Amazonas", "Río Bravo", "Río Misisipi"], answer: 1 },
+      { category: "Mundo", q: "¿Cuáles son los cuatro puntos cardinales?", options: ["Arriba, abajo, izquierda, derecha", "Norte, Sur, Este, Oeste", "Primavera, Verano, Otoño, Invierno", "Sol, Luna, Tierra, Marte"], answer: 1 },
+      { category: "Mundo", q: "¿En qué continente se encuentra México?", options: ["Europa", "Asia", "América", "Oceanía"], answer: 2 },
+      { category: "Cultura", q: "¿Cuántos colores tiene el arcoíris tradicional?", options: ["5", "6", "7", "8"], answer: 2 },
+      { category: "Cultura", q: "¿Qué instrumento musical tiene teclas blancas y negras?", options: ["Guitarra", "Flauta", "Piano", "Violín"], answer: 2 },
+      { category: "Lógica", q: "Si una carrera tiene 10 corredores y adelantas al que va en segundo lugar, ¿en qué lugar quedas?", options: ["Primero", "Segundo", "Tercero", "Cuarto"], answer: 1 },
+      { category: "Lógica", q: "Tengo agujas pero no coso, tengo números pero no cuento. ¿Qué soy?", options: ["Una regla", "Un reloj", "Un cactus", "Un libro"], answer: 1 },
+      { category: "Lógica", q: "¿Qué pesa más: un kilo de plumas o un kilo de piedras?", options: ["Las piedras", "Las plumas", "Pesan lo mismo", "Depende del tamaño"], answer: 2 }
+    ];
+
+    // =========================================================
+    // 3. ESTADO DEL JUEGO
+    // =========================================================
+    const state = {
+      players: [
+        { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 },
+        { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 }
+      ],
+      turn: 0,
+      busy: false,
+      questionDeck: [],
+      pendingEvent: null
+    };
+
+    const boardStage = document.getElementById("boardStage");
+    const boardGrid = document.getElementById("boardGrid");
+    const connectionsSvg = document.getElementById("connectionsSvg");
+    const tokenEls = [document.getElementById("token0"), document.getElementById("token1")];
+    const btnRoll = document.getElementById("btnRoll");
+    const diceDisplay = document.getElementById("diceDisplay");
+    const turnBanner = document.getElementById("turnBanner");
+    const statusLog = document.getElementById("statusLog");
+
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTag = document.getElementById("modalTag");
+    const modalSubtitle = document.getElementById("modalSubtitle");
+    const modalQuestion = document.getElementById("modalQuestion");
+    const optionsGrid = document.getElementById("optionsGrid");
+    const modalFeedback = document.getElementById("modalFeedback");
+    const btnContinue = document.getElementById("btnContinue");
+    const shieldUseBox = document.getElementById("shieldUseBox");
+    const btnUseShield = document.getElementById("btnUseShield");
+
+    // =========================================================
+    // 4. CONSTRUCCIÓN DEL TABLERO 10x10 EN SERPENTEO
+    // =========================================================
+    function buildBoard() {
+      boardGrid.innerHTML = "";
+
+      for (let visualRow = 0; visualRow < GRID_SIZE; visualRow++) {
+        const boardRowFromBottom = (GRID_SIZE - 1) - visualRow;
+        const rowStart = boardRowFromBottom * GRID_SIZE + 1;
+        const rowNums = [];
+
+        for (let i = 0; i < GRID_SIZE; i++) {
+          rowNums.push(rowStart + i);
+        }
+
+        if (boardRowFromBottom % 2 === 1) {
+          rowNums.reverse();
+        }
+
+        rowNums.forEach((num) => {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.cell = num;
+
+          let badgeHTML = "";
+          let iconHTML = "";
+
+          if (num === 1) {
+            cell.classList.add("start");
+            iconHTML = "🏁";
+          } else if (num === TOTAL_CELLS) {
+            cell.classList.add("goal");
+            iconHTML = "🏆";
+          } else if (LADDERS[num]) {
+            cell.classList.add("ladder-start");
+            badgeHTML = `<span class="cell-badge badge-ladder">↑${LADDERS[num]}</span>`;
+            iconHTML = "🪜";
+          } else if (SNAKES[num]) {
+            cell.classList.add("snake-start");
+            badgeHTML = `<span class="cell-badge badge-snake">↓${SNAKES[num]}</span>`;
+            iconHTML = "🐍";
+          } else if (BONUS_CELLS.includes(num)) {
+            cell.classList.add("bonus-cell");
+            iconHTML = "⭐";
+          }
+
+          cell.innerHTML = `
+            <div class="cell-header">
+              <span>${num}</span>
+              ${badgeHTML}
+            </div>
+            <div class="cell-icon">${iconHTML}</div>
+          `;
+          boardGrid.appendChild(cell);
+        });
+      }
+    }
+
+    function getCellCenter(cellNum) {
+      const cellEl = boardGrid.querySelector(`[data-cell="${cellNum}"]`);
+      const stageRect = boardStage.getBoundingClientRect();
+      const cellRect = cellEl.getBoundingClientRect();
+      return {
+        x: cellRect.left - stageRect.left + cellRect.width / 2,
+        y: cellRect.top - stageRect.top + cellRect.height / 2
+      };
+    }
+
+    function drawConnections() {
+      const w = boardStage.clientWidth;
+      const h = boardStage.clientHeight;
+      connectionsSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      connectionsSvg.innerHTML = "";
+
+      // Escaleras
+      Object.entries(LADDERS).forEach(([fromStr, toNum]) => {
+        const from = getCellCenter(Number(fromStr));
+        const to = getCellCenter(toNum);
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const len = Math.hypot(dx, dy);
+        const nx = (-dy / len) * 5;
+        const ny = (dx / len) * 5;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("opacity", "0.75");
+
+        const rail1 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        rail1.setAttribute("x1", from.x + nx); rail1.setAttribute("y1", from.y + ny);
+        rail1.setAttribute("x2", to.x + nx); rail1.setAttribute("y2", to.y + ny);
+        rail1.setAttribute("stroke", "#4ade80"); rail1.setAttribute("stroke-width", "3");
+
+        const rail2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        rail2.setAttribute("x1", from.x - nx); rail2.setAttribute("y1", from.y - ny);
+        rail2.setAttribute("x2", to.x - nx); rail2.setAttribute("y2", to.y - ny);
+        rail2.setAttribute("stroke", "#4ade80"); rail2.setAttribute("stroke-width", "3");
+
+        g.appendChild(rail1);
+        g.appendChild(rail2);
+
+        const steps = Math.max(3, Math.floor(len / 20));
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const rx = from.x + dx * t;
+          const ry = from.y + dy * t;
+          const rung = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          rung.setAttribute("x1", rx + nx); rung.setAttribute("y1", ry + ny);
+          rung.setAttribute("x2", rx - nx); rung.setAttribute("y2", ry - ny);
+          rung.setAttribute("stroke", "#dcfce7"); rung.setAttribute("stroke-width", "2");
+          g.appendChild(rung);
+        }
+        connectionsSvg.appendChild(g);
+        
+      });
+
+      // Serpientes (color fucsia vistoso con contorno para destacar sobre los peces)
+      Object.entries(SNAKES).forEach(([fromStr, toNum]) => {
+        const from = getCellCenter(Number(fromStr));
+        const to = getCellCenter(toNum);
+        const midX = (from.x + to.x) / 2;
+        const midY = (from.y + to.y) / 2;
+        const dx = to.x - from.x;
+        const dy = to.y - from.y;
+        const ctrl1X = (from.x + midX) / 2 - dy * 0.2;
+        const ctrl1Y = (from.y + midY) / 2 + dx * 0.2;
+        const dPath = `M ${from.x} ${from.y} Q ${ctrl1X} ${ctrl1Y}, ${midX} ${midY} T ${to.x} ${to.y}`;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("opacity", "0.9");
+
+        // Contorno oscuro para separar del fondo
+        const outline = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        outline.setAttribute("d", dPath);
+        outline.setAttribute("fill", "none");
+        outline.setAttribute("stroke", "#1e1b4b");
+        outline.setAttribute("stroke-width", "8");
+        outline.setAttribute("stroke-linecap", "round");
+
+        // Trazo principal vistoso (fucsia/magenta)
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", dPath);
+        path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#ec4899");
+        path.setAttribute("stroke-width", "4.8");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-dasharray", "12 6");
+
+        g.appendChild(outline);
+        g.appendChild(path);
+        connectionsSvg.appendChild(g);
+      });
+    }
+
+    function updateTokensPosition() {
+      const sameCell = state.players[0].pos === state.players[1].pos;
+      state.players.forEach((p, idx) => {
+        const center = getCellCenter(p.pos);
+        const offset = sameCell ? (idx === 0 ? -8 : 8) : 0;
+        tokenEls[idx].style.left = `${center.x + offset}px`;
+        tokenEls[idx].style.top = `${center.y + offset}px`;
+        tokenEls[idx].classList.toggle("active-turn", state.turn === idx);
+      });
+    }
+
+    function updateSidebar() {
+      state.players.forEach((p, idx) => {
+        document.getElementById(`posP${idx}`).textContent = `Casilla ${p.pos} / ${TOTAL_CELLS}`;
+        document.getElementById(`shieldP${idx}`).textContent = `🛡️ ${p.shields}`;
+        document.getElementById(`cardP${idx}`).classList.toggle("active", state.turn === idx);
+      });
+
+      const current = state.players[state.turn];
+      turnBanner.textContent = `Turno: ${current.name} ${current.emoji}`;
+      btnRoll.disabled = state.busy;
+      updateTokensPosition();
+    }
+
+    // =========================================================
+    // 5. LÓGICA DE TURNO Y TRIVIA
+    // =========================================================
+    function getNextQuestion() {
+      if (state.questionDeck.length === 0) {
+        state.questionDeck = [...QUESTIONS].sort(() => Math.random() - 0.5);
+      }
+      return state.questionDeck.pop();
+    }
+
+    const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+    async function handleRoll() {
+      if (state.busy) return;
+      state.busy = true;
+      btnRoll.disabled = true;
+
+      const player = state.players[state.turn];
+      statusLog.textContent = `${player.name} está lanzando el dado...`;
+      diceDisplay.classList.add("rolling");
+
+      let roll = 1;
+      for (let i = 0; i < 8; i++) {
+        roll = Math.floor(Math.random() * 6) + 1;
+        diceDisplay.textContent = DICE_FACES[roll - 1];
+        await sleep(50);
+      }
+      diceDisplay.classList.remove("rolling");
+
+      const target = Math.min(TOTAL_CELLS, player.pos + roll);
+      statusLog.textContent = `${player.emoji} ${player.name} sacó ${roll} y avanza a ${target}.`;
+
+      while (player.pos < target) {
+        player.pos += 1;
+        updateSidebar();
+        await sleep(170);
+      }
+
+      if (player.pos >= TOTAL_CELLS) {
+        showVictory(player);
+        return;
+      }
+
+      if (LADDERS[player.pos]) {
+        openTriviaModal("ladder", player.pos, LADDERS[player.pos]);
+      } else if (SNAKES[player.pos]) {
+        openTriviaModal("snake", player.pos, SNAKES[player.pos]);
+      } else if (BONUS_CELLS.includes(player.pos)) {
+        openTriviaModal("bonus", player.pos, null);
+      } else {
+        endTurn();
+      }
+    }
+
+    function openTriviaModal(type, fromCell, toCell) {
+      const player = state.players[state.turn];
+      const questionObj = getNextQuestion();
+      state.pendingEvent = { type, fromCell, toCell, questionObj };
+
+      modalFeedback.className = "modal-feedback";
+      modalFeedback.textContent = "";
+      btnContinue.classList.remove("show");
+      shieldUseBox.classList.remove("show");
+
+      if (type === "ladder") {
+        modalTag.className = "modal-tag tag-ladder";
+        modalTag.textContent = `🪜 ESCALERA (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta la pregunta de ${questionObj.category} para subir!`;
+      } else if (type === "snake") {
+        modalTag.className = "modal-tag tag-snake";
+        modalTag.textContent = `🐍 SERPIENTE (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Responde bien para evitar caer hasta la casilla ${toCell}!`;
+        if (player.shields > 0) shieldUseBox.classList.add("show");
+      } else {
+        modalTag.className = "modal-tag tag-bonus";
+        modalTag.textContent = `⭐ CASILLA COMODÍN (${fromCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta para ganar un Escudo 🛡️ y avanzar +3 casillas!`;
+      }
+
+      modalQuestion.textContent = questionObj.q;
+      optionsGrid.innerHTML = "";
+
+      questionObj.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = `${String.fromCharCode(65 + idx)}. ${optText}`;
+        btn.addEventListener("click", () => resolveAnswer(idx));
+        optionsGrid.appendChild(btn);
+      });
+
+      modalBackdrop.classList.add("show");
+    }
+
+    function resolveAnswer(selectedIdx) {
+      const { type, toCell, questionObj } = state.pendingEvent;
+      const player = state.players[state.turn];
+      const buttons = optionsGrid.querySelectorAll(".option-btn");
+
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (i === questionObj.answer) b.classList.add("correct");
+        if (i === selectedIdx && i !== questionObj.answer) b.classList.add("wrong");
+      });
+
+      shieldUseBox.classList.remove("show");
+      const isCorrect = selectedIdx === questionObj.answer;
+
+      if (isCorrect) {
+        player.correct += 1;
+        modalFeedback.style.background = "rgba(34, 197, 94, 0.22)";
+        modalFeedback.style.color = "#86efac";
+
+        if (type === "ladder") {
+          player.pos = toCell;
+          modalFeedback.textContent = `✅ ¡Correcto! Subes por la escalera hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} subió a la casilla ${toCell}.`;
+        } else if (type === "snake") {
+          modalFeedback.textContent = `✅ ¡Te salvaste! Esquivaste la serpiente en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} evitó la serpiente.`;
+        } else {
+          player.shields += 1;
+          player.pos = Math.min(TOTAL_CELLS, player.pos + 3);
+          modalFeedback.textContent = `✅ ¡Premio doble! Ganas +1 Escudo 🛡️ y avanzas a la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} ganó Escudo y avanzó +3.`;
+        }
+      } else {
+        modalFeedback.style.background = "rgba(239, 68, 68, 0.22)";
+        modalFeedback.style.color = "#fca5a5";
+        const rightText = questionObj.options[questionObj.answer];
+
+        if (type === "ladder") {
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). Te quedas en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} no pudo subir la escalera.`;
+        } else if (type === "snake") {
+          player.pos = toCell;
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). La serpiente te baja hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} cayó hasta la casilla ${toCell}.`;
+        } else {
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). No ganaste comodín.`;
+          statusLog.textContent = `${player.name} falló el reto de comodín.`;
+        }
+      }
+
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      updateSidebar();
+    }
+
+    btnUseShield.addEventListener("click", () => {
+      const player = state.players[state.turn];
+      if (player.shields <= 0) return;
+
+      player.shields -= 1;
+      shieldUseBox.classList.remove("show");
+      optionsGrid.querySelectorAll(".option-btn").forEach((b) => (b.disabled = true));
+
+      modalFeedback.style.background = "rgba(245, 158, 11, 0.22)";
+      modalFeedback.style.color = "#fde68a";
+      modalFeedback.textContent = `🛡️ ¡Usaste un Escudo! Bloqueaste la serpiente en la casilla ${player.pos}.`;
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      statusLog.textContent = `${player.name} usó un Escudo.`;
+      updateSidebar();
+    });
+
+    btnContinue.addEventListener("click", () => {
+      modalBackdrop.classList.remove("show");
+      const player = state.players[state.turn];
+      if (player.pos >= TOTAL_CELLS) {
+        showVictory(player);
+      } else {
+        endTurn();
+      }
+    });
+
+    function endTurn() {
+      state.turn = state.turn === 0 ? 1 : 0;
+      state.busy = false;
+      updateSidebar();
+      const nextPlayer = state.players[state.turn];
+      statusLog.textContent = `Turno de ${nextPlayer.emoji} ${nextPlayer.name}.`;
+    }
+
+    function showVictory(winner) {
+      document.getElementById("winTitle").textContent = `¡${winner.emoji} ${winner.name} ganó!`;
+      document.getElementById("winStats").textContent =
+        `Llegó a la casilla 100 con ${winner.correct} respuestas correctas.`;
+      document.getElementById("winBackdrop").classList.add("show");
+    }
+
+    function resetGame() {
+      state.players[0] = { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 };
+      state.players[1] = { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 };
+      state.turn = 0;
+      state.busy = false;
+      state.questionDeck = [];
+      diceDisplay.textContent = "🎲";
+      statusLog.textContent = 'Partida reiniciada. Toca "Lanzar Dado".';
+      modalBackdrop.classList.remove("show");
+      document.getElementById("winBackdrop").classList.remove("show");
+      updateSidebar();
+    }
+
+    btnRoll.addEventListener("click", handleRoll);
+    document.getElementById("btnReset").addEventListener("click", resetGame);
+    document.getElementById("btnPlayAgain").addEventListener("click", resetGame);
+
+    window.addEventListener("resize", () => {
+      drawConnections();
+      updateTokensPosition();
+    });
+
+    buildBoard();
+    requestAnimationFrame(() => {
+      drawConnections();
+      updateSidebar();
+    });
+  </script>
+</body>
+</html>
