@@ -41,17 +41,22 @@
 
     .cards {
       display: grid;
-      grid-template-columns: repeat(2, minmax(260px, 340px));
-      gap: 20px;
+      grid-template-columns: repeat(3, minmax(220px, 1fr));
+      gap: 18px;
       width: 100%;
-      max-width: 720px;
+      max-width: 980px;
     }
 
-    @media (max-width: 640px) {
+    @media (max-width: 820px) {
       .cards {
         grid-template-columns: 1fr;
-        max-width: 400px;
+        max-width: 420px;
       }
+    }
+
+    .card.school:hover {
+      border-color: #38bdf8;
+      background: #243247;
     }
 
     .card {
@@ -129,6 +134,20 @@
       <h2>Juego de la Oca</h2>
       <p>Recorrido en <strong>espiral de 42 casillas</strong> hacia el centro. Salta de Oca en Oca y repite turno.</p>
       <span class="pill" style="background: rgba(52,211,153,0.2); color: #6ee7b7;">Jugar Espiral Oca →</span>
+    </a>
+
+    <a href="divisiones.html" class="card">
+      <div class="icon">➗</div>
+      <h2>Ejercicios escolares</h2>
+      <p>Divisiones con método tradicional y cuadrícula amplia para restar paso a paso.</p>
+      <span class="pill" style="background: rgba(56,189,248,0.2); color: #7dd3fc;">Practicar divisiones →</span>
+    </a>
+
+    <a href="divisiones.html" class="card school">
+      <div class="icon">➗</div>
+      <h2>Ejercicios escolares - PROXIMAMENTE</h2>
+      <p>Divisiones de 2 cifras con método tradicional y casillas amplias para restar paso a paso.</p>
+      <span class="pill" style="background: rgba(56,189,248,0.2); color: #7dd3fc;">Practicar divisiones →</span>
     </a>
   </main>
 </body>
