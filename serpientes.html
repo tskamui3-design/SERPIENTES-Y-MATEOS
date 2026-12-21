@@ -1,0 +1,710 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Serpientes y Escaleras • Trivia 100 Casillas</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --p1: #38bdf8;
+      --p2: #f472b6;
+      --bonus: #f59e0b;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 12px;
+      height: 100%;
+      padding: 12px;
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+      .sidebar { flex-direction: row !important; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+    }
+
+    .board-wrapper {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      background: var(--panel); border-radius: 20px; padding: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden;
+    }
+
+    .board-stage {
+      position: relative;
+      width: min(100%, calc(100vh - 44px));
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 3px solid #475569;
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .board-stage { width: min(100%, calc(100vh - 265px)); }
+    }
+
+    .board-art-bg {
+      position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1;
+      background-size: cover; background-position: center;
+    }
+
+    .board-grid {
+      position: relative; z-index: 2;
+      display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(10, 1fr);
+      gap: 3px; padding: 4px; width: 100%; height: 100%;
+    }
+
+    .cell {
+      position: relative; border-radius: 7px;
+      background: rgba(15, 23, 42, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: 2px 4px; font-weight: 800;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.95);
+    }
+
+    .cell:nth-child(even) { background: rgba(30, 41, 59, 0.10); }
+    .cell.start { background: rgba(37, 99, 235, 0.72); border: 2px solid #93c5fd; }
+    .cell.goal  { background: rgba(217, 119, 6, 0.84); border: 2px solid #fde047; }
+    .cell.ladder-start { border: 2px solid #4ade80; background: rgba(22, 163, 74, 0.34); }
+    .cell.snake-start  { border: 2px solid #ec4899; background: rgba(219, 39, 119, 0.34); }
+    .cell.bonus-cell   { border: 2px solid #fbbf24; background: rgba(217, 119, 6, 0.34); }
+
+    .cell-header {
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: clamp(9px, 1.25vw, 13px); line-height: 1;
+    }
+
+    .cell-badge {
+      font-size: clamp(7px, 0.9vw, 10px); padding: 1px 3px; border-radius: 4px; font-weight: 800;
+    }
+
+    .badge-ladder { background: rgba(20, 83, 45, 0.9); color: #86efac; }
+    .badge-snake  { background: rgba(131, 24, 67, 0.9); color: #f9a8d4; }
+
+    .cell-icon { text-align: center; font-size: clamp(11px, 1.5vw, 16px); line-height: 1; }
+
+    .connections-layer {
+      position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3;
+    }
+
+    .token {
+      position: absolute; width: 26px; height: 26px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-size: 15px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7); border: 2.5px solid #fff; z-index: 5;
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.2s ease;
+      transform: translate(-50%, -50%);
+    }
+
+    .token.p1 { background: var(--p1); }
+    .token.p2 { background: var(--p2); }
+    .token.active-turn {
+      transform: translate(-50%, -50%) scale(1.22);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Panel Lateral */
+    .sidebar {
+      background: var(--panel); border-radius: 20px; padding: 14px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 9px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title-box h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+    .title-box p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    .btn-menu {
+      background: #334155; border: 1px solid #64748b; color: #f8fafc;
+      padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+
+    .players-box { display: flex; flex-direction: column; gap: 8px; }
+    .player-card {
+      background: var(--panel-light); border-radius: 14px; padding: 8px 10px;
+      border: 2px solid transparent; display: flex; align-items: center; justify-content: space-between;
+    }
+    .player-card.active { border-color: #fff; background: #3b4c66; }
+    .player-info { display: flex; align-items: center; gap: 8px; }
+    .player-avatar {
+      width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 18px; border: 2px solid #fff;
+    }
+    .player-meta strong { display: block; font-size: 14px; }
+    .player-meta span { font-size: 12px; color: var(--muted); }
+    .shield-pill {
+      background: rgba(245, 158, 11, 0.2); border: 1px solid var(--bonus);
+      color: #fcd34d; padding: 4px 8px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    }
+
+    .dice-section {
+      background: #162033; border-radius: 16px; padding: 12px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .turn-banner { font-size: 14px; font-weight: 800; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+    .dice-display {
+      width: 68px; height: 68px; border-radius: 16px; background: #fff; color: #0f172a;
+      font-size: 36px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .dice-display.rolling { animation: shake 0.35s infinite; }
+
+    @keyframes shake {
+      0%, 100% { transform: rotate(0deg) scale(1.05); }
+      25% { transform: rotate(-12deg) scale(1.1); }
+      50% { transform: rotate(12deg) scale(1.05); }
+      75% { transform: rotate(-8deg) scale(1.1); }
+    }
+
+    .btn-roll {
+      width: 100%; min-height: 56px; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1); color: #fff;
+      font-size: 18px; font-weight: 800; cursor: pointer;
+    }
+    .btn-roll:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-log {
+      font-size: 12px; color: #cbd5e1; background: rgba(255, 255, 255, 0.05);
+      padding: 7px 9px; border-radius: 10px; min-height: 40px;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+    }
+
+    .legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 11px; text-align: center; }
+    .legend div { background: rgba(255, 255, 255, 0.05); padding: 5px 3px; border-radius: 8px; }
+
+    .btn-reset {
+      background: transparent; border: 1px solid #475569; color: var(--muted);
+      padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Modales */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      background: var(--panel); border: 2px solid #475569; border-radius: 24px;
+      width: 100%; max-width: 620px; padding: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-tag { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; margin-bottom: 10px; }
+    .tag-ladder { background: rgba(34, 197, 94, 0.2); color: #86efac; }
+    .tag-snake  { background: rgba(236, 72, 153, 0.2); color: #f9a8d4; }
+    .tag-bonus  { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .modal-subtitle { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+    .modal-question { font-size: clamp(20px, 2.8vw, 24px); font-weight: 800; margin: 0 0 18px; }
+
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .options-grid { grid-template-columns: 1fr; } }
+
+    .option-btn {
+      min-height: 60px; padding: 12px 16px; border-radius: 14px; border: 2px solid #475569;
+      background: #273549; color: #fff; font-size: 18px; font-weight: 700; text-align: left; cursor: pointer;
+    }
+    .option-btn.correct { background: #15803d; border-color: #4ade80; }
+    .option-btn.wrong   { background: #b91c1c; border-color: #f87171; }
+
+    .modal-feedback { margin-top: 16px; padding: 12px 14px; border-radius: 12px; font-size: 16px; font-weight: 700; display: none; text-align: center; }
+    .modal-feedback.show { display: block; }
+
+    .btn-continue {
+      margin-top: 14px; width: 100%; min-height: 54px; border: none; border-radius: 14px;
+      background: #2563eb; color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; display: none;
+    }
+    .btn-continue.show { display: block; }
+
+    .shield-use-box {
+      margin-bottom: 14px; padding: 12px; border-radius: 14px;
+      background: rgba(245, 158, 11, 0.15); border: 1px solid var(--bonus);
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .shield-use-box.show { display: flex; }
+    .btn-shield { background: var(--bonus); color: #0f172a; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-wrapper">
+      <div class="board-stage" id="boardStage">
+        <div class="board-art-bg" id="boardArtBg"></div>
+        <div class="board-grid" id="boardGrid"></div>
+        <svg class="connections-layer" id="connectionsSvg"></svg>
+        <div class="token p1 active-turn" id="token0">🚀</div>
+        <div class="token p2" id="token1">🦖</div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="title-row">
+        <div class="title-box">
+          <h1>🪜 Serpientes 100</h1>
+          <p>Sube escaleras con trivia</p>
+        </div>
+        <button class="btn-menu" onclick="window.location.href='index.html'">🏠 Menú</button>
+      </div>
+
+      <div class="players-box">
+        <div class="player-card active" id="cardP0">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p1);">🚀</div>
+            <div class="player-meta">
+              <strong>Jugador 1</strong>
+              <span id="posP0">Casilla 1 / 100</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP0">🛡️ 0</div>
+        </div>
+
+        <div class="player-card" id="cardP1">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p2);">🦖</div>
+            <div class="player-meta">
+              <strong>Jugador 2</strong>
+              <span id="posP1">Casilla 1 / 100</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP1">🛡️ 0</div>
+        </div>
+      </div>
+
+      <div class="dice-section">
+        <div class="turn-banner" id="turnBanner">Turno: Jugador 1 🚀</div>
+        <div class="dice-display" id="diceDisplay">🎲</div>
+        <button class="btn-roll" id="btnRoll">Lanzar Dado</button>
+        <div class="status-log" id="statusLog">Toca "Lanzar Dado" para comenzar.</div>
+      </div>
+
+      <div class="legend">
+        <div>🪜 Escalera<br><small style="color:#86efac">Acierta = Subes</small></div>
+        <div>🐍 Serpiente<br><small style="color:#f9a8d4">Acierta = Te salvas</small></div>
+        <div>⭐ Comodín<br><small style="color:#fcd34d">Acierta = 🛡️ / +3</small></div>
+      </div>
+
+      <button class="btn-reset" id="btnReset">🔄 Reiniciar partida</button>
+    </aside>
+  </div>
+
+  <!-- Modal de Pregunta -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-card">
+      <div class="modal-tag" id="modalTag">🪜 ESCALERA</div>
+      <div class="modal-subtitle" id="modalSubtitle">Responde correctamente</div>
+      <div class="shield-use-box" id="shieldUseBox">
+        <span style="font-size:14px; font-weight:700; color:#fde68a;">Tienes un Escudo 🛡️ disponible para evitar la serpiente.</span>
+        <button class="btn-shield" id="btnUseShield">Usar Escudo</button>
+      </div>
+      <h2 class="modal-question" id="modalQuestion">¿Pregunta?</h2>
+      <div class="options-grid" id="optionsGrid"></div>
+      <div class="modal-feedback" id="modalFeedback"></div>
+      <button class="btn-continue" id="btnContinue">Continuar</button>
+    </div>
+  </div>
+
+  <!-- Modal de Victoria -->
+  <div class="modal-backdrop" id="winBackdrop">
+    <div class="modal-card" style="text-align:center;">
+      <div style="font-size:64px; margin-bottom:8px;">🏆</div>
+      <h2 class="modal-question" id="winTitle" style="margin-bottom:8px;">¡Ganó Jugador 1!</h2>
+      <p class="modal-subtitle" id="winStats" style="font-size:16px; margin-bottom:20px;">¡Llegó a la casilla 100!</p>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <button class="btn-roll" id="btnPlayAgain">Jugar otra vez</button>
+        <button class="btn-roll" style="background:#334155;" onclick="window.location.href='index.html'">Ir al Menú</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Carga el banco compartido de preguntas -->
+  <script src="preguntas.js"></script>
+  <script>
+    // PON AQUÍ EL NOMBRE EXACTO DE TU IMAGEN DE PECES (ej. "peces.jpg")
+    const CUSTOM_BG_IMAGE = "FONDOPEZ.jpg";
+
+    const bgEl = document.getElementById("boardArtBg");
+    if (CUSTOM_BG_IMAGE) {
+      bgEl.style.backgroundImage = `url('${CUSTOM_BG_IMAGE}')`;
+    } else {
+      bgEl.style.background = "linear-gradient(180deg, #0c4a6e 0%, #0284c7 50%, #0f766e 100%)";
+    }
+
+    const GRID_SIZE = 10;
+    const TOTAL_CELLS = 100;
+    const LADDERS = { 4: 25, 13: 46, 22: 58, 33: 49, 42: 63, 50: 69, 62: 81, 74: 92 };
+    const SNAKES  = { 27: 5, 40: 18, 54: 31, 66: 45, 76: 58, 89: 53, 95: 72, 99: 41 };
+    const BONUS_CELLS = [9, 16, 29, 37, 48, 57, 68, 79, 86, 94];
+
+    const state = {
+      players: [
+        { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 },
+        { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 }
+      ],
+      turn: 0, busy: false, questionDeck: [], pendingEvent: null
+    };
+
+    const boardStage = document.getElementById("boardStage");
+    const boardGrid = document.getElementById("boardGrid");
+    const connectionsSvg = document.getElementById("connectionsSvg");
+    const tokenEls = [document.getElementById("token0"), document.getElementById("token1")];
+    const btnRoll = document.getElementById("btnRoll");
+    const diceDisplay = document.getElementById("diceDisplay");
+    const turnBanner = document.getElementById("turnBanner");
+    const statusLog = document.getElementById("statusLog");
+
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTag = document.getElementById("modalTag");
+    const modalSubtitle = document.getElementById("modalSubtitle");
+    const modalQuestion = document.getElementById("modalQuestion");
+    const optionsGrid = document.getElementById("optionsGrid");
+    const modalFeedback = document.getElementById("modalFeedback");
+    const btnContinue = document.getElementById("btnContinue");
+    const shieldUseBox = document.getElementById("shieldUseBox");
+    const btnUseShield = document.getElementById("btnUseShield");
+
+    function buildBoard() {
+      boardGrid.innerHTML = "";
+      for (let visualRow = 0; visualRow < GRID_SIZE; visualRow++) {
+        const boardRowFromBottom = (GRID_SIZE - 1) - visualRow;
+        const rowStart = boardRowFromBottom * GRID_SIZE + 1;
+        const rowNums = [];
+        for (let i = 0; i < GRID_SIZE; i++) rowNums.push(rowStart + i);
+        if (boardRowFromBottom % 2 === 1) rowNums.reverse();
+
+        rowNums.forEach((num) => {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.cell = num;
+
+          let badgeHTML = "";
+          let iconHTML = "";
+
+          if (num === 1) { cell.classList.add("start"); iconHTML = "🏁"; }
+          else if (num === TOTAL_CELLS) { cell.classList.add("goal"); iconHTML = "🏆"; }
+          else if (LADDERS[num]) {
+            cell.classList.add("ladder-start");
+            badgeHTML = `<span class="cell-badge badge-ladder">↑${LADDERS[num]}</span>`;
+            iconHTML = "🪜";
+          } else if (SNAKES[num]) {
+            cell.classList.add("snake-start");
+            badgeHTML = `<span class="cell-badge badge-snake">↓${SNAKES[num]}</span>`;
+            iconHTML = "🐍";
+          } else if (BONUS_CELLS.includes(num)) {
+            cell.classList.add("bonus-cell");
+            iconHTML = "⭐";
+          }
+
+          cell.innerHTML = `<div class="cell-header"><span>${num}</span>${badgeHTML}</div><div class="cell-icon">${iconHTML}</div>`;
+          boardGrid.appendChild(cell);
+        });
+      }
+    }
+
+    function getCellCenter(cellNum) {
+      const cellEl = boardGrid.querySelector(`[data-cell="${cellNum}"]`);
+      const stageRect = boardStage.getBoundingClientRect();
+      const cellRect = cellEl.getBoundingClientRect();
+      return {
+        x: cellRect.left - stageRect.left + cellRect.width / 2,
+        y: cellRect.top - stageRect.top + cellRect.height / 2
+      };
+    }
+
+    function drawConnections() {
+      const w = boardStage.clientWidth;
+      const h = boardStage.clientHeight;
+      connectionsSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      connectionsSvg.innerHTML = "";
+
+      Object.entries(LADDERS).forEach(([fromStr, toNum]) => {
+        const from = getCellCenter(Number(fromStr));
+        const to = getCellCenter(toNum);
+        const dx = to.x - from.x, dy = to.y - from.y;
+        const len = Math.hypot(dx, dy);
+        const nx = (-dy / len) * 5, ny = (dx / len) * 5;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("opacity", "0.85");
+
+        const rail1 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        rail1.setAttribute("x1", from.x + nx); rail1.setAttribute("y1", from.y + ny);
+        rail1.setAttribute("x2", to.x + nx); rail1.setAttribute("y2", to.y + ny);
+        rail1.setAttribute("stroke", "#4ade80"); rail1.setAttribute("stroke-width", "3.2");
+
+        const rail2 = document.createElementNS("http://www.w3.org/2000/svg", "line");
+        rail2.setAttribute("x1", from.x - nx); rail2.setAttribute("y1", from.y - ny);
+        rail2.setAttribute("x2", to.x - nx); rail2.setAttribute("y2", to.y - ny);
+        rail2.setAttribute("stroke", "#4ade80"); rail2.setAttribute("stroke-width", "3.2");
+
+        g.appendChild(rail1); g.appendChild(rail2);
+
+        const steps = Math.max(3, Math.floor(len / 20));
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          const rx = from.x + dx * t, ry = from.y + dy * t;
+          const rung = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          rung.setAttribute("x1", rx + nx); rung.setAttribute("y1", ry + ny);
+          rung.setAttribute("x2", rx - nx); rung.setAttribute("y2", ry - ny);
+          rung.setAttribute("stroke", "#dcfce7"); rung.setAttribute("stroke-width", "2.2");
+          g.appendChild(rung);
+        }
+        connectionsSvg.appendChild(g);
+      });
+
+      Object.entries(SNAKES).forEach(([fromStr, toNum]) => {
+        const from = getCellCenter(Number(fromStr));
+        const to = getCellCenter(toNum);
+        const midX = (from.x + to.x) / 2, midY = (from.y + to.y) / 2;
+        const dx = to.x - from.x, dy = to.y - from.y;
+        const ctrl1X = (from.x + midX) / 2 - dy * 0.2;
+        const ctrl1Y = (from.y + midY) / 2 + dx * 0.2;
+        const dPath = `M ${from.x} ${from.y} Q ${ctrl1X} ${ctrl1Y}, ${midX} ${midY} T ${to.x} ${to.y}`;
+
+        const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        g.setAttribute("opacity", "0.92");
+
+        const outline = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        outline.setAttribute("d", dPath); outline.setAttribute("fill", "none");
+        outline.setAttribute("stroke", "#1e1b4b"); outline.setAttribute("stroke-width", "8");
+        outline.setAttribute("stroke-linecap", "round");
+
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", dPath); path.setAttribute("fill", "none");
+        path.setAttribute("stroke", "#ec4899"); path.setAttribute("stroke-width", "4.8");
+        path.setAttribute("stroke-linecap", "round"); path.setAttribute("stroke-dasharray", "12 6");
+
+        g.appendChild(outline); g.appendChild(path);
+        connectionsSvg.appendChild(g);
+      });
+    }
+
+    function updateTokensPosition() {
+      const sameCell = state.players[0].pos === state.players[1].pos;
+      state.players.forEach((p, idx) => {
+        const center = getCellCenter(p.pos);
+        const offset = sameCell ? (idx === 0 ? -8 : 8) : 0;
+        tokenEls[idx].style.left = `${center.x + offset}px`;
+        tokenEls[idx].style.top = `${center.y + offset}px`;
+        tokenEls[idx].classList.toggle("active-turn", state.turn === idx);
+      });
+    }
+
+    function updateSidebar() {
+      state.players.forEach((p, idx) => {
+        document.getElementById(`posP${idx}`).textContent = `Casilla ${p.pos} / ${TOTAL_CELLS}`;
+        document.getElementById(`shieldP${idx}`).textContent = `🛡️ ${p.shields}`;
+        document.getElementById(`cardP${idx}`).classList.toggle("active", state.turn === idx);
+      });
+      const current = state.players[state.turn];
+      turnBanner.textContent = `Turno: ${current.name} ${current.emoji}`;
+      btnRoll.disabled = state.busy;
+      updateTokensPosition();
+    }
+
+    function getNextQuestion() {
+      if (state.questionDeck.length === 0) {
+        state.questionDeck = [...QUESTIONS].sort(() => Math.random() - 0.5);
+      }
+      return state.questionDeck.pop();
+    }
+
+    const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+    async function handleRoll() {
+      if (state.busy) return;
+      state.busy = true;
+      btnRoll.disabled = true;
+
+      const player = state.players[state.turn];
+      statusLog.textContent = `${player.name} está lanzando el dado...`;
+      diceDisplay.classList.add("rolling");
+
+      let roll = 1;
+      for (let i = 0; i < 8; i++) {
+        roll = Math.floor(Math.random() * 6) + 1;
+        diceDisplay.textContent = DICE_FACES[roll - 1];
+        await sleep(50);
+      }
+      diceDisplay.classList.remove("rolling");
+
+      const target = Math.min(TOTAL_CELLS, player.pos + roll);
+      statusLog.textContent = `${player.emoji} ${player.name} sacó ${roll} y avanza a ${target}.`;
+
+      while (player.pos < target) {
+        player.pos += 1;
+        updateSidebar();
+        await sleep(170);
+      }
+
+      if (player.pos >= TOTAL_CELLS) { showVictory(player); return; }
+
+      if (LADDERS[player.pos]) openTriviaModal("ladder", player.pos, LADDERS[player.pos]);
+      else if (SNAKES[player.pos]) openTriviaModal("snake", player.pos, SNAKES[player.pos]);
+      else if (BONUS_CELLS.includes(player.pos)) openTriviaModal("bonus", player.pos, null);
+      else endTurn();
+    }
+
+    function openTriviaModal(type, fromCell, toCell) {
+      const player = state.players[state.turn];
+      const questionObj = getNextQuestion();
+      state.pendingEvent = { type, fromCell, toCell, questionObj };
+
+      modalFeedback.className = "modal-feedback";
+      modalFeedback.textContent = "";
+      btnContinue.classList.remove("show");
+      shieldUseBox.classList.remove("show");
+
+      if (type === "ladder") {
+        modalTag.className = "modal-tag tag-ladder";
+        modalTag.textContent = `🪜 ESCALERA (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta la pregunta de ${questionObj.category} para subir!`;
+      } else if (type === "snake") {
+        modalTag.className = "modal-tag tag-snake";
+        modalTag.textContent = `🐍 SERPIENTE (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Responde bien para evitar caer hasta la casilla ${toCell}!`;
+        if (player.shields > 0) shieldUseBox.classList.add("show");
+      } else {
+        modalTag.className = "modal-tag tag-bonus";
+        modalTag.textContent = `⭐ CASILLA COMODÍN (${fromCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta para ganar un Escudo 🛡️ y avanzar +3 casillas!`;
+      }
+
+      modalQuestion.textContent = questionObj.q;
+      optionsGrid.innerHTML = "";
+      questionObj.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = `${String.fromCharCode(65 + idx)}. ${optText}`;
+        btn.addEventListener("click", () => resolveAnswer(idx));
+        optionsGrid.appendChild(btn);
+      });
+
+      modalBackdrop.classList.add("show");
+    }
+
+    function resolveAnswer(selectedIdx) {
+      const { type, toCell, questionObj } = state.pendingEvent;
+      const player = state.players[state.turn];
+      const buttons = optionsGrid.querySelectorAll(".option-btn");
+
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (i === questionObj.answer) b.classList.add("correct");
+        if (i === selectedIdx && i !== questionObj.answer) b.classList.add("wrong");
+      });
+
+      shieldUseBox.classList.remove("show");
+      const isCorrect = selectedIdx === questionObj.answer;
+
+      if (isCorrect) {
+        player.correct += 1;
+        modalFeedback.style.background = "rgba(34, 197, 94, 0.22)";
+        modalFeedback.style.color = "#86efac";
+
+        if (type === "ladder") {
+          player.pos = toCell;
+          modalFeedback.textContent = `✅ ¡Correcto! Subes por la escalera hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} subió a ${toCell}.`;
+        } else if (type === "snake") {
+          modalFeedback.textContent = `✅ ¡Te salvaste! Esquivaste la serpiente en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} evitó la serpiente.`;
+        } else {
+          player.shields += 1;
+          player.pos = Math.min(TOTAL_CELLS, player.pos + 3);
+          modalFeedback.textContent = `✅ ¡Premio doble! Ganas +1 Escudo 🛡️ y avanzas a la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} ganó Escudo y avanzó +3.`;
+        }
+      } else {
+        modalFeedback.style.background = "rgba(239, 68, 68, 0.22)";
+        modalFeedback.style.color = "#fca5a5";
+        const rightText = questionObj.options[questionObj.answer];
+
+        if (type === "ladder") {
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). Te quedas en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} no subió la escalera.`;
+        } else if (type === "snake") {
+          player.pos = toCell;
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). La serpiente te baja hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} cayó hasta ${toCell}.`;
+        } else {
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). No ganaste comodín.`;
+          statusLog.textContent = `${player.name} falló el comodín.`;
+        }
+      }
+
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      updateSidebar();
+    }
+
+    btnUseShield.addEventListener("click", () => {
+      const player = state.players[state.turn];
+      if (player.shields <= 0) return;
+      player.shields -= 1;
+      shieldUseBox.classList.remove("show");
+      optionsGrid.querySelectorAll(".option-btn").forEach((b) => (b.disabled = true));
+      modalFeedback.style.background = "rgba(245, 158, 11, 0.22)";
+      modalFeedback.style.color = "#fde68a";
+      modalFeedback.textContent = `🛡️ ¡Usaste un Escudo! Bloqueaste la serpiente en la casilla ${player.pos}.`;
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      statusLog.textContent = `${player.name} usó un Escudo.`;
+      updateSidebar();
+    });
+
+    btnContinue.addEventListener("click", () => {
+      modalBackdrop.classList.remove("show");
+      const player = state.players[state.turn];
+      if (player.pos >= TOTAL_CELLS) showVictory(player);
+      else endTurn();
+    });
+
+    function endTurn() {
+      state.turn = state.turn === 0 ? 1 : 0;
+      state.busy = false;
+      updateSidebar();
+      const nextPlayer = state.players[state.turn];
+      statusLog.textContent = `Turno de ${nextPlayer.emoji} ${nextPlayer.name}.`;
+    }
+
+    function showVictory(winner) {
+      document.getElementById("winTitle").textContent = `¡${winner.emoji} ${winner.name} ganó!`;
+      document.getElementById("winStats").textContent = `Llegó a la casilla 100 con ${winner.correct} respuestas correctas.`;
+      document.getElementById("winBackdrop").classList.add("show");
+    }
+
+    function resetGame() {
+      state.players[0] = { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 };
+      state.players[1] = { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 };
+      state.turn = 0; state.busy = false; state.questionDeck = [];
+      diceDisplay.textContent = "🎲";
+      statusLog.textContent = 'Partida reiniciada. Toca "Lanzar Dado" para comenzar.';
+      modalBackdrop.classList.remove("show");
+      document.getElementById("winBackdrop").classList.remove("show");
+      updateSidebar();
+    }
+
+    btnRoll.addEventListener("click", handleRoll);
+    document.getElementById("btnReset").addEventListener("click", resetGame);
+    document.getElementById("btnPlayAgain").addEventListener("click", resetGame);
+    window.addEventListener("resize", () => { drawConnections(); updateTokensPosition(); });
+
+    buildBoard();
+    requestAnimationFrame(() => { drawConnections(); updateSidebar(); });
+  </script>
+</body>
+</html>

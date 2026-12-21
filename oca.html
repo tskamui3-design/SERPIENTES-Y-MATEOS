@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Juego de la Oca • Espiral con Trivia</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-light: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --p1: #38bdf8;
+      --p2: #f472b6;
+      --bonus: #f59e0b;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid; grid-template-columns: 1fr 320px; gap: 12px; height: 100%; padding: 12px;
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .app { grid-template-columns: 1fr; grid-template-rows: 1fr auto; }
+      .sidebar { flex-direction: row !important; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+    }
+
+    .board-wrapper {
+      position: relative; display: flex; align-items: center; justify-content: center;
+      background: var(--panel); border-radius: 20px; padding: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden;
+    }
+
+    .board-stage {
+      position: relative;
+      width: min(100%, calc(100vh - 44px));
+      aspect-ratio: 1 / 1;
+      border-radius: 14px;
+      overflow: hidden;
+      border: 3px solid #475569;
+      background: radial-gradient(circle at center, #1e3a8a 0%, #0f172a 65%, #020617 100%);
+    }
+
+    @media (max-width: 820px) and (orientation: portrait) {
+      .board-stage { width: min(100%, calc(100vh - 265px)); }
+    }
+
+    .oca-board { position: relative; z-index: 2; width: 100%; height: 100%; }
+
+    .oca-node {
+      position: absolute; transform: translate(-50%, -50%); border-radius: 50%;
+      background: #1e293b; border: 3px solid #64748b;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-weight: 900; box-shadow: 0 4px 10px rgba(0, 0, 0, 0.55); line-height: 1.05;
+    }
+    .oca-node .num { font-size: clamp(10px, 1.4vw, 14px); }
+    .oca-node .ico { font-size: clamp(12px, 1.8vw, 18px); }
+
+    .oca-node.start       { background: #2563eb; border-color: #93c5fd; }
+    .oca-node.goal        { background: linear-gradient(135deg, #d97706, #f59e0b); border-color: #fef08a; box-shadow: 0 0 18px rgba(250, 204, 21, 0.6); }
+    .oca-node.type-oca    { background: #065f46; border-color: #34d399; }
+    .oca-node.type-bridge { background: #1e3a8a; border-color: #60a5fa; }
+    .oca-node.type-trap   { background: #7f1d1d; border-color: #f87171; }
+    .oca-node.type-bonus  { background: #78350f; border-color: #fbbf24; }
+
+    .connections-layer { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 1; }
+
+    .token {
+      position: absolute; width: 28px; height: 28px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-size: 16px;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7); border: 2.5px solid #fff; z-index: 6;
+      transition: left 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  top 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+                  transform 0.2s ease;
+      transform: translate(-50%, -50%);
+    }
+    .token.p1 { background: var(--p1); }
+    .token.p2 { background: var(--p2); }
+    .token.active-turn {
+      transform: translate(-50%, -50%) scale(1.22);
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.65), 0 4px 12px rgba(0, 0, 0, 0.75);
+    }
+
+    /* Panel Lateral */
+    .sidebar {
+      background: var(--panel); border-radius: 20px; padding: 14px;
+      display: flex; flex-direction: column; justify-content: space-between; gap: 9px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+    }
+    .title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .title-box h1 { margin: 0; font-size: 18px; line-height: 1.2; }
+    .title-box p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .btn-menu {
+      background: #334155; border: 1px solid #64748b; color: #f8fafc;
+      padding: 7px 11px; border-radius: 10px; font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+
+    .players-box { display: flex; flex-direction: column; gap: 8px; }
+    .player-card {
+      background: var(--panel-light); border-radius: 14px; padding: 8px 10px;
+      border: 2px solid transparent; display: flex; align-items: center; justify-content: space-between;
+    }
+    .player-card.active { border-color: #fff; background: #3b4c66; }
+    .player-info { display: flex; align-items: center; gap: 8px; }
+    .player-avatar {
+      width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 18px; border: 2px solid #fff;
+    }
+    .player-meta strong { display: block; font-size: 14px; }
+    .player-meta span { font-size: 12px; color: var(--muted); }
+    .shield-pill {
+      background: rgba(245, 158, 11, 0.2); border: 1px solid var(--bonus);
+      color: #fcd34d; padding: 4px 8px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    }
+
+    .dice-section {
+      background: #162033; border-radius: 16px; padding: 12px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+    }
+    .turn-banner { font-size: 14px; font-weight: 800; padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); }
+    .dice-display {
+      width: 68px; height: 68px; border-radius: 16px; background: #fff; color: #0f172a;
+      font-size: 36px; font-weight: 900; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
+    }
+    .dice-display.rolling { animation: shake 0.35s infinite; }
+
+    @keyframes shake {
+      0%, 100% { transform: rotate(0deg) scale(1.05); }
+      25% { transform: rotate(-12deg) scale(1.1); }
+      50% { transform: rotate(12deg) scale(1.05); }
+      75% { transform: rotate(-8deg) scale(1.1); }
+    }
+
+    .btn-roll {
+      width: 100%; min-height: 56px; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #4f46e5, #6366f1); color: #fff;
+      font-size: 18px; font-weight: 800; cursor: pointer;
+    }
+    .btn-roll:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .status-log {
+      font-size: 12px; color: #cbd5e1; background: rgba(255, 255, 255, 0.05);
+      padding: 7px 9px; border-radius: 10px; min-height: 40px;
+      display: flex; align-items: center; justify-content: center; text-align: center;
+    }
+
+    .legend { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; font-size: 11px; text-align: center; }
+    .legend div { background: rgba(255, 255, 255, 0.05); padding: 5px 3px; border-radius: 8px; }
+
+    .btn-reset {
+      background: transparent; border: 1px solid #475569; color: var(--muted);
+      padding: 8px; border-radius: 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Modales */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.84);
+      display: none; align-items: center; justify-content: center; padding: 18px; z-index: 50;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal-card {
+      background: var(--panel); border: 2px solid #475569; border-radius: 24px;
+      width: 100%; max-width: 620px; padding: 24px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+    }
+    .modal-tag { display: inline-block; padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; margin-bottom: 10px; }
+    .tag-good  { background: rgba(34, 197, 94, 0.22); color: #86efac; }
+    .tag-bad   { background: rgba(236, 72, 153, 0.22); color: #f9a8d4; }
+    .tag-bonus { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+    .modal-subtitle { font-size: 14px; color: var(--muted); margin-bottom: 8px; }
+    .modal-question { font-size: clamp(20px, 2.8vw, 24px); font-weight: 800; margin: 0 0 18px; }
+
+    .options-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 560px) { .options-grid { grid-template-columns: 1fr; } }
+
+    .option-btn {
+      min-height: 60px; padding: 12px 16px; border-radius: 14px; border: 2px solid #475569;
+      background: #273549; color: #fff; font-size: 18px; font-weight: 700; text-align: left; cursor: pointer;
+    }
+    .option-btn.correct { background: #15803d; border-color: #4ade80; }
+    .option-btn.wrong   { background: #b91c1c; border-color: #f87171; }
+
+    .modal-feedback { margin-top: 16px; padding: 12px 14px; border-radius: 12px; font-size: 16px; font-weight: 700; display: none; text-align: center; }
+    .modal-feedback.show { display: block; }
+
+    .btn-continue {
+      margin-top: 14px; width: 100%; min-height: 54px; border: none; border-radius: 14px;
+      background: #2563eb; color: #fff; font-size: 18px; font-weight: 800; cursor: pointer; display: none;
+    }
+    .btn-continue.show { display: block; }
+
+    .shield-use-box {
+      margin-bottom: 14px; padding: 12px; border-radius: 14px;
+      background: rgba(245, 158, 11, 0.15); border: 1px solid var(--bonus);
+      display: none; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .shield-use-box.show { display: flex; }
+    .btn-shield { background: var(--bonus); color: #0f172a; border: none; border-radius: 10px; padding: 10px 14px; font-weight: 800; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="board-wrapper">
+      <div class="board-stage" id="boardStage">
+        <svg class="connections-layer" id="connectionsSvg"></svg>
+        <div class="oca-board" id="ocaBoard"></div>
+        <div class="token p1 active-turn" id="token0">🚀</div>
+        <div class="token p2" id="token1">🦖</div>
+      </div>
+    </div>
+
+    <aside class="sidebar">
+      <div class="title-row">
+        <div class="title-box">
+          <h1>🦢 Juego de la Oca</h1>
+          <p>Espiral de 42 casillas</p>
+        </div>
+        <button class="btn-menu" onclick="window.location.href='index.html'">🏠 Menú</button>
+      </div>
+
+      <div class="players-box">
+        <div class="player-card active" id="cardP0">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p1);">🚀</div>
+            <div class="player-meta">
+              <strong>Jugador 1</strong>
+              <span id="posP0">Casilla 1 / 42</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP0">🛡️ 0</div>
+        </div>
+
+        <div class="player-card" id="cardP1">
+          <div class="player-info">
+            <div class="player-avatar" style="background: var(--p2);">🦖</div>
+            <div class="player-meta">
+              <strong>Jugador 2</strong>
+              <span id="posP1">Casilla 1 / 42</span>
+            </div>
+          </div>
+          <div class="shield-pill" id="shieldP1">🛡️ 0</div>
+        </div>
+      </div>
+
+      <div class="dice-section">
+        <div class="turn-banner" id="turnBanner">Turno: Jugador 1 🚀</div>
+        <div class="dice-display" id="diceDisplay">🎲</div>
+        <button class="btn-roll" id="btnRoll">Lanzar Dado</button>
+        <div class="status-log" id="statusLog">Toca "Lanzar Dado" para comenzar.</div>
+      </div>
+
+      <div class="legend">
+        <div>🦢 Oca / Puente<br><small style="color:#6ee7b7">Acierta = Saltas</small></div>
+        <div>🌀 Remolino<br><small style="color:#fca5a5">Fallas = Retrocedes</small></div>
+        <div>⭐ Comodín<br><small style="color:#fcd34d">Acierta = 🛡️ / +2</small></div>
+      </div>
+
+      <button class="btn-reset" id="btnReset">🔄 Reiniciar partida</button>
+    </aside>
+  </div>
+
+  <!-- Modal de Pregunta -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal-card">
+      <div class="modal-tag" id="modalTag">RETO</div>
+      <div class="modal-subtitle" id="modalSubtitle">Responde correctamente</div>
+      <div class="shield-use-box" id="shieldUseBox">
+        <span style="font-size:14px; font-weight:700; color:#fde68a;">Tienes un Escudo 🛡️ disponible para evitar retroceder.</span>
+        <button class="btn-shield" id="btnUseShield">Usar Escudo</button>
+      </div>
+      <h2 class="modal-question" id="modalQuestion">¿Pregunta?</h2>
+      <div class="options-grid" id="optionsGrid"></div>
+      <div class="modal-feedback" id="modalFeedback"></div>
+      <button class="btn-continue" id="btnContinue">Continuar</button>
+    </div>
+  </div>
+
+  <!-- Modal de Victoria -->
+  <div class="modal-backdrop" id="winBackdrop">
+    <div class="modal-card" style="text-align:center;">
+      <div style="font-size:64px; margin-bottom:8px;">🏆</div>
+      <h2 class="modal-question" id="winTitle" style="margin-bottom:8px;">¡Ganó Jugador 1!</h2>
+      <p class="modal-subtitle" id="winStats" style="font-size:16px; margin-bottom:20px;">¡Llegó al centro de la espiral!</p>
+      <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <button class="btn-roll" id="btnPlayAgain">Jugar otra vez</button>
+        <button class="btn-roll" style="background:#334155;" onclick="window.location.href='index.html'">Ir al Menú</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Carga el banco compartido de preguntas -->
+  <script src="preguntas.js"></script>
+  <script>
+    const TOTAL_CELLS = 42;
+    const OCAS = [5, 9, 14, 18, 23, 27, 32, 36];
+    const BRIDGES = { 6: 15, 15: 6 };
+    const TRAPS = { 12: 8, 21: 16, 30: 24, 39: 28 };
+    const BONUS_CELLS = [3, 11, 20, 29, 34];
+
+    const state = {
+      players: [
+        { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 },
+        { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 }
+      ],
+      turn: 0, busy: false, questionDeck: [], pendingEvent: null, centers: {}
+    };
+
+    const boardStage = document.getElementById("boardStage");
+    const ocaBoard = document.getElementById("ocaBoard");
+    const connectionsSvg = document.getElementById("connectionsSvg");
+    const tokenEls = [document.getElementById("token0"), document.getElementById("token1")];
+    const btnRoll = document.getElementById("btnRoll");
+    const diceDisplay = document.getElementById("diceDisplay");
+    const turnBanner = document.getElementById("turnBanner");
+    const statusLog = document.getElementById("statusLog");
+
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTag = document.getElementById("modalTag");
+    const modalSubtitle = document.getElementById("modalSubtitle");
+    const modalQuestion = document.getElementById("modalQuestion");
+    const optionsGrid = document.getElementById("optionsGrid");
+    const modalFeedback = document.getElementById("modalFeedback");
+    const btnContinue = document.getElementById("btnContinue");
+    const shieldUseBox = document.getElementById("shieldUseBox");
+    const btnUseShield = document.getElementById("btnUseShield");
+
+    function buildOcaBoard() {
+      ocaBoard.innerHTML = "";
+      state.centers = {};
+
+      const N = 7;
+      const spiralCoords = [];
+      let top = 0, bottom = N - 1, left = 0, right = N - 1;
+
+      while (top <= bottom && left <= right) {
+        for (let c = left; c <= right; c++) spiralCoords.push({ r: bottom, c });
+        bottom--;
+        for (let r = bottom; r >= top; r--) spiralCoords.push({ r, c: right });
+        right--;
+        if (top <= bottom) {
+          for (let c = right; c >= left; c--) spiralCoords.push({ r: top, c });
+          top++;
+        }
+        if (left <= right) {
+          for (let r = top; r <= bottom; r++) spiralCoords.push({ r, c: left });
+          left++;
+        }
+      }
+
+      for (let i = 0; i < TOTAL_CELLS; i++) {
+        const num = i + 1;
+        const { r, c } = spiralCoords[i];
+        const xPct = ((c + 0.5) / N) * 100;
+        const yPct = ((r + 0.5) / N) * 100;
+        state.centers[num] = { xPct, yPct };
+
+        const node = document.createElement("div");
+        node.className = "oca-node";
+        node.style.left = `${xPct}%`;
+        node.style.top = `${yPct}%`;
+        node.style.width = "11.4%";
+        node.style.height = "11.4%";
+
+        let ico = "";
+        if (num === 1) { node.classList.add("start"); ico = "🏁"; }
+        else if (num === TOTAL_CELLS) {
+          node.classList.add("goal");
+          node.style.width = "14.5%"; node.style.height = "14.5%";
+          ico = "🏆";
+        } else if (OCAS.includes(num)) { node.classList.add("type-oca"); ico = "🦢"; }
+        else if (BRIDGES[num]) { node.classList.add("type-bridge"); ico = "🌉"; }
+        else if (TRAPS[num]) { node.classList.add("type-trap"); ico = "🌀"; }
+        else if (BONUS_CELLS.includes(num)) { node.classList.add("type-bonus"); ico = "⭐"; }
+
+        node.innerHTML = `<span class="num">${num}</span>${ico ? `<span class="ico">${ico}</span>` : ""}`;
+        ocaBoard.appendChild(node);
+      }
+    }
+
+    function getCellCenter(cellNum) {
+      const w = boardStage.clientWidth;
+      const h = boardStage.clientHeight;
+      const pt = state.centers[cellNum] || { xPct: 50, yPct: 50 };
+      return { x: (pt.xPct / 100) * w, y: (pt.yPct / 100) * h };
+    }
+
+    function drawConnections() {
+      const w = boardStage.clientWidth;
+      const h = boardStage.clientHeight;
+      connectionsSvg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      connectionsSvg.innerHTML = "";
+
+      let pathD = "";
+      for (let i = 1; i <= TOTAL_CELLS; i++) {
+        const pt = getCellCenter(i);
+        pathD += (i === 1 ? `M ${pt.x} ${pt.y}` : ` L ${pt.x} ${pt.y}`);
+      }
+      const track = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      track.setAttribute("d", pathD); track.setAttribute("fill", "none");
+      track.setAttribute("stroke", "#38bdf8"); track.setAttribute("stroke-width", "8");
+      track.setAttribute("stroke-linecap", "round"); track.setAttribute("stroke-linejoin", "round");
+      track.setAttribute("opacity", "0.35");
+      connectionsSvg.appendChild(track);
+
+      const b1 = getCellCenter(6), b2 = getCellCenter(15);
+      const bridgeLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      bridgeLine.setAttribute("x1", b1.x); bridgeLine.setAttribute("y1", b1.y);
+      bridgeLine.setAttribute("x2", b2.x); bridgeLine.setAttribute("y2", b2.y);
+      bridgeLine.setAttribute("stroke", "#60a5fa"); bridgeLine.setAttribute("stroke-width", "4");
+      bridgeLine.setAttribute("stroke-dasharray", "8 6"); bridgeLine.setAttribute("opacity", "0.85");
+      connectionsSvg.appendChild(bridgeLine);
+    }
+
+    function updateTokensPosition() {
+      const sameCell = state.players[0].pos === state.players[1].pos;
+      state.players.forEach((p, idx) => {
+        const center = getCellCenter(p.pos);
+        const offset = sameCell ? (idx === 0 ? -9 : 9) : 0;
+        tokenEls[idx].style.left = `${center.x + offset}px`;
+        tokenEls[idx].style.top = `${center.y + offset}px`;
+        tokenEls[idx].classList.toggle("active-turn", state.turn === idx);
+      });
+    }
+
+    function updateSidebar() {
+      state.players.forEach((p, idx) => {
+        document.getElementById(`posP${idx}`).textContent = `Casilla ${p.pos} / ${TOTAL_CELLS}`;
+        document.getElementById(`shieldP${idx}`).textContent = `🛡️ ${p.shields}`;
+        document.getElementById(`cardP${idx}`).classList.toggle("active", state.turn === idx);
+      });
+      const current = state.players[state.turn];
+      turnBanner.textContent = `Turno: ${current.name} ${current.emoji}`;
+      btnRoll.disabled = state.busy;
+      updateTokensPosition();
+    }
+
+    function getNextQuestion() {
+      if (state.questionDeck.length === 0) {
+        state.questionDeck = [...QUESTIONS].sort(() => Math.random() - 0.5);
+      }
+      return state.questionDeck.pop();
+    }
+
+    const DICE_FACES = ["⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+    const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+    async function handleRoll() {
+      if (state.busy) return;
+      state.busy = true;
+      btnRoll.disabled = true;
+
+      const player = state.players[state.turn];
+      statusLog.textContent = `${player.name} está lanzando el dado...`;
+      diceDisplay.classList.add("rolling");
+
+      let roll = 1;
+      for (let i = 0; i < 8; i++) {
+        roll = Math.floor(Math.random() * 6) + 1;
+        diceDisplay.textContent = DICE_FACES[roll - 1];
+        await sleep(50);
+      }
+      diceDisplay.classList.remove("rolling");
+
+      const target = Math.min(TOTAL_CELLS, player.pos + roll);
+      statusLog.textContent = `${player.emoji} ${player.name} sacó ${roll} y avanza a ${target}.`;
+
+      while (player.pos < target) {
+        player.pos += 1;
+        updateSidebar();
+        await sleep(170);
+      }
+
+      if (player.pos >= TOTAL_CELLS) { showVictory(player); return; }
+
+      if (OCAS.includes(player.pos)) {
+        const idx = OCAS.indexOf(player.pos);
+        const nextOca = idx < OCAS.length - 1 ? OCAS[idx + 1] : TOTAL_CELLS;
+        openTriviaModal("oca", player.pos, nextOca);
+      } else if (BRIDGES[player.pos]) {
+        openTriviaModal("bridge", player.pos, BRIDGES[player.pos]);
+      } else if (TRAPS[player.pos]) {
+        openTriviaModal("trap", player.pos, TRAPS[player.pos]);
+      } else if (BONUS_CELLS.includes(player.pos)) {
+        openTriviaModal("bonus", player.pos, null);
+      } else {
+        endTurn();
+      }
+    }
+
+    function openTriviaModal(type, fromCell, toCell) {
+      const player = state.players[state.turn];
+      const questionObj = getNextQuestion();
+      state.pendingEvent = { type, fromCell, toCell, questionObj, extraTurn: false };
+
+      modalFeedback.className = "modal-feedback";
+      modalFeedback.textContent = "";
+      btnContinue.classList.remove("show");
+      shieldUseBox.classList.remove("show");
+
+      if (type === "oca") {
+        modalTag.className = "modal-tag tag-good";
+        modalTag.textContent = `🦢 DE OCA A OCA (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta para saltar a la casilla ${toCell} y volver a tirar!`;
+      } else if (type === "bridge") {
+        modalTag.className = "modal-tag tag-good";
+        modalTag.textContent = `🌉 PUENTE (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta para cruzar el puente hasta la casilla ${toCell}!`;
+      } else if (type === "trap") {
+        modalTag.className = "modal-tag tag-bad";
+        modalTag.textContent = `🌀 REMOLINO (${fromCell} → ${toCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Responde bien o la corriente te regresará a la casilla ${toCell}!`;
+        if (player.shields > 0) shieldUseBox.classList.add("show");
+      } else {
+        modalTag.className = "modal-tag tag-bonus";
+        modalTag.textContent = `⭐ CASILLA COMODÍN (${fromCell})`;
+        modalSubtitle.textContent = `${player.emoji} ${player.name}: ¡Acierta para ganar un Escudo 🛡️ y avanzar +2 casillas!`;
+      }
+
+      modalQuestion.textContent = questionObj.q;
+      optionsGrid.innerHTML = "";
+      questionObj.options.forEach((optText, idx) => {
+        const btn = document.createElement("button");
+        btn.className = "option-btn";
+        btn.textContent = `${String.fromCharCode(65 + idx)}. ${optText}`;
+        btn.addEventListener("click", () => resolveAnswer(idx));
+        optionsGrid.appendChild(btn);
+      });
+
+      modalBackdrop.classList.add("show");
+    }
+
+    function resolveAnswer(selectedIdx) {
+      const { type, toCell, questionObj } = state.pendingEvent;
+      const player = state.players[state.turn];
+      const buttons = optionsGrid.querySelectorAll(".option-btn");
+
+      buttons.forEach((b, i) => {
+        b.disabled = true;
+        if (i === questionObj.answer) b.classList.add("correct");
+        if (i === selectedIdx && i !== questionObj.answer) b.classList.add("wrong");
+      });
+
+      shieldUseBox.classList.remove("show");
+      const isCorrect = selectedIdx === questionObj.answer;
+
+      if (isCorrect) {
+        player.correct += 1;
+        modalFeedback.style.background = "rgba(34, 197, 94, 0.22)";
+        modalFeedback.style.color = "#86efac";
+
+        if (type === "oca") {
+          player.pos = toCell;
+          state.pendingEvent.extraTurn = true;
+          modalFeedback.textContent = `✅ ¡De Oca a Oca! Saltas a la casilla ${toCell} y vuelves a tirar.`;
+          statusLog.textContent = `${player.name} saltó a ${toCell} y repite turno.`;
+        } else if (type === "bridge") {
+          player.pos = toCell;
+          modalFeedback.textContent = `✅ ¡Cruzaste el puente! Avanzas hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} cruzó el puente a ${toCell}.`;
+        } else if (type === "trap") {
+          modalFeedback.textContent = `✅ ¡Te salvaste! Mantienes tu lugar en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} superó el remolino.`;
+        } else {
+          player.shields += 1;
+          player.pos = Math.min(TOTAL_CELLS, player.pos + 2);
+          modalFeedback.textContent = `✅ ¡Premio doble! Ganas +1 Escudo 🛡️ y avanzas a la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} ganó Escudo y avanzó +2.`;
+        }
+      } else {
+        modalFeedback.style.background = "rgba(239, 68, 68, 0.22)";
+        modalFeedback.style.color = "#fca5a5";
+        const rightText = questionObj.options[questionObj.answer];
+
+        if (type === "trap") {
+          player.pos = toCell;
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). El remolino te regresa hasta la casilla ${toCell}.`;
+          statusLog.textContent = `${player.name} retrocedió hasta ${toCell}.`;
+        } else {
+          modalFeedback.textContent = `❌ Incorrecto (era "${rightText}"). Te quedas en la casilla ${player.pos}.`;
+          statusLog.textContent = `${player.name} falló el reto.`;
+        }
+      }
+
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      updateSidebar();
+    }
+
+    btnUseShield.addEventListener("click", () => {
+      const player = state.players[state.turn];
+      if (player.shields <= 0) return;
+      player.shields -= 1;
+      shieldUseBox.classList.remove("show");
+      optionsGrid.querySelectorAll(".option-btn").forEach((b) => (b.disabled = true));
+      modalFeedback.style.background = "rgba(245, 158, 11, 0.22)";
+      modalFeedback.style.color = "#fde68a";
+      modalFeedback.textContent = `🛡️ ¡Usaste un Escudo! Evitaste retroceder y sigues en la casilla ${player.pos}.`;
+      modalFeedback.classList.add("show");
+      btnContinue.classList.add("show");
+      statusLog.textContent = `${player.name} usó un Escudo.`;
+      updateSidebar();
+    });
+
+    btnContinue.addEventListener("click", () => {
+      modalBackdrop.classList.remove("show");
+      const player = state.players[state.turn];
+
+      if (player.pos >= TOTAL_CELLS) {
+        showVictory(player);
+      } else if (state.pendingEvent && state.pendingEvent.extraTurn) {
+        state.busy = false;
+        updateSidebar();
+        statusLog.textContent = `🎲 ¡Turno extra para ${player.emoji} ${player.name}! Lanza el dado.`;
+      } else {
+        endTurn();
+      }
+    });
+
+    function endTurn() {
+      state.turn = state.turn === 0 ? 1 : 0;
+      state.busy = false;
+      updateSidebar();
+      const nextPlayer = state.players[state.turn];
+      statusLog.textContent = `Turno de ${nextPlayer.emoji} ${nextPlayer.name}.`;
+    }
+
+    function showVictory(winner) {
+      document.getElementById("winTitle").textContent = `¡${winner.emoji} ${winner.name} ganó!`;
+      document.getElementById("winStats").textContent = `Llegó a la casilla 42 con ${winner.correct} respuestas correctas.`;
+      document.getElementById("winBackdrop").classList.add("show");
+    }
+
+    function resetGame() {
+      state.players[0] = { name: "Jugador 1", emoji: "🚀", pos: 1, shields: 0, correct: 0 };
+      state.players[1] = { name: "Jugador 2", emoji: "🦖", pos: 1, shields: 0, correct: 0 };
+      state.turn = 0; state.busy = false; state.questionDeck = [];
+      diceDisplay.textContent = "🎲";
+      statusLog.textContent = 'Partida reiniciada. Toca "Lanzar Dado" para comenzar.';
+      modalBackdrop.classList.remove("show");
+      document.getElementById("winBackdrop").classList.remove("show");
+      updateSidebar();
+    }
+
+    btnRoll.addEventListener("click", handleRoll);
+    document.getElementById("btnReset").addEventListener("click", resetGame);
+    document.getElementById("btnPlayAgain").addEventListener("click", resetGame);
+    window.addEventListener("resize", () => { drawConnections(); updateTokensPosition(); });
+
+    buildOcaBoard();
+    requestAnimationFrame(() => { drawConnections(); updateSidebar(); });
+  </script>
+</body>
+</html>
