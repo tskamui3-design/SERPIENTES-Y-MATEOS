@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Aventura RPG 2D · Tablero de Retos</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #273549;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --gold: #f59e0b;
+      --ok: #22c55e;
+      --bad: #ef4444;
+      --accent: #38bdf8;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      padding: 14px;
+    }
+
+    .wrap {
+      max-width: 980px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .hud {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      background: var(--panel);
+      border: 2px solid #334155;
+      border-radius: 18px;
+      padding: 12px 16px;
+    }
+
+    .hud-stats { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+    .pill {
+      background: #0b1324;
+      border: 1px solid #475569;
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 14px;
+      padding: 12px 18px;
+      font-weight: 900;
+      font-size: 15px;
+      cursor: pointer;
+      color: #fff;
+      background: #2563eb;
+      transition: transform 0.08s ease;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-ghost { background: transparent; border: 1px solid #475569; color: var(--muted); padding: 8px 12px; font-size: 13px; }
+    .btn-gold { background: #b45309; }
+
+    /* Mapa 2D tipo tablero RPG */
+    .map-card {
+      background: linear-gradient(180deg, #1b4332 0%, #143627 100%);
+      border: 3px solid #2d6a4f;
+      border-radius: 22px;
+      padding: 16px;
+      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
+    }
+
+    .board {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .board { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    }
+
+    .tile {
+      position: relative;
+      min-height: 78px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 2px solid rgba(148, 163, 184, 0.35);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 6px;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .tile.start { background: rgba(34, 197, 94, 0.25); border-color: #4ade80; }
+    .tile.math { background: rgba(56, 189, 248, 0.2); border-color: #38bdf8; }
+    .tile.word { background: rgba(167, 139, 250, 0.22); border-color: #a78bfa; }
+    .tile.enemy { background: rgba(239, 68, 68, 0.22); border-color: #f87171; }
+    .tile.chest { background: rgba(245, 158, 11, 0.25); border-color: #fbbf24; }
+    .tile.boss { background: rgba(220, 38, 38, 0.35); border-color: #fca5a5; }
+    .tile.active {
+      box-shadow: 0 0 0 3px #fde047, 0 0 18px rgba(253, 224, 71, 0.7);
+      transform: scale(1.04);
+      z-index: 2;
+    }
+
+    .tile-num {
+      position: absolute;
+      top: 4px;
+      left: 7px;
+      font-size: 11px;
+      color: rgba(255,255,255,0.7);
+    }
+
+    .tile-icon { font-size: 24px; line-height: 1.1; }
+    .hero {
+      position: absolute;
+      bottom: -4px;
+      right: 4px;
+      font-size: 28px;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6));
+      animation: bounce 0.8s infinite alternate ease-in-out;
+    }
+
+    @keyframes bounce {
+      from { transform: translateY(0); }
+      to { transform: translateY(-4px); }
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 2px solid #334155;
+      border-radius: 18px;
+      padding: 14px 16px;
+    }
+
+    .log {
+      font-size: 14px;
+      font-weight: 700;
+      color: #e2e8f0;
+      flex: 1;
+      min-width: 220px;
+    }
+
+    .dice-box {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dice-face {
+      width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      background: #f8fafc;
+      color: #0f172a;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 900;
+    }
+
+    /* Ventana emergente de trivia / combate */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 20;
+    }
+    .modal-backdrop.show { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: var(--panel);
+      border: 3px solid #475569;
+      border-radius: 22px;
+      padding: 20px;
+    }
+
+    .modal-tag {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 900;
+      margin-bottom: 8px;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+    }
+
+    .modal h2 { margin: 0 0 8px; font-size: 22px; }
+    .modal p { margin: 0 0 14px; font-size: 15px; color: #cbd5e1; }
+
+    .opts {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+    }
+
+    .opt-btn {
+      min-height: 54px;
+      border-radius: 14px;
+      border: 2px solid #475569;
+      background: var(--panel-2);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .opt-btn.ok { background: #15803d; border-color: #4ade80; }
+    .opt-btn.bad { background: #b91c1c; border-color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hud">
+      <div>
+        <div style="font-size:18px; font-weight:900;">⚔️ Aventura del Reino</div>
+        <div style="font-size:12px; color:var(--muted);">Tablero RPG 2D · Llega al dragón final</div>
+      </div>
+      <div class="hud-stats">
+        <span class="pill" id="hpPill">❤️ 3/3</span>
+        <span class="pill" id="xpPill">⭐ Nivel 1 (0 XP)</span>
+        <span class="pill" id="goldPill">🪙 0</span>
+        <button class="btn btn-ghost" onclick="window.location.href='index.html'">🏠 Menú</button>
+      </div>
+    </div>
+
+    <div class="map-card">
+      <div class="board" id="board"></div>
+    </div>
+
+    <div class="controls">
+      <div class="log" id="log">¡Pulsa "Tirar dado" para comenzar la aventura!</div>
+      <div class="dice-box">
+        <div class="dice-face" id="diceFace">🎲</div>
+        <button class="btn" id="btnRoll">Tirar dado</button>
+        <button class="btn btn-gold" id="btnReset">Reiniciar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de Reto -->
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <span class="modal-tag" id="modalTag">RETO</span>
+      <h2 id="modalTitle">Pregunta</h2>
+      <p id="modalDesc"></p>
+      <div class="opts" id="modalOpts"></div>
+    </div>
+  </div>
+
+  <script>
+    const TOTAL_TILES = 20;
+
+    // Tipo de cada casilla (0 a 19)
+    const TILE_TYPES = [
+      "start", "math", "word", "chest", "enemy",
+      "math", "word", "enemy", "chest", "math",
+      "word", "enemy", "math", "chest", "word",
+      "enemy", "math", "word", "chest", "boss"
+    ];
+
+    const TILE_META = {
+      start: { icon: "🏕️", label: "Inicio" },
+      math:  { icon: "➗", label: "Cálculo" },
+      word:  { icon: "📚", label: "Palabra" },
+      enemy: { icon: "👾", label: "Duende" },
+      chest: { icon: "💰", label: "Cofre" },
+      boss:  { icon: "🐉", label: "Dragón" }
+    };
+
+    const WORD_BANK = [
+      { kind: "Sinónimo", q: "Sinónimo de RÁPIDO:", opts: ["Lento", "Veloz", "Pesado", "Bajo"], ans: 1 },
+      { kind: "Antónimo", q: "Antónimo de VALIENTE:", opts: ["Audaz", "Cobarde", "Fuerte", "Listo"], ans: 1 },
+      { kind: "Sinónimo", q: "Sinónimo de ALEGRE:", opts: ["Triste", "Contento", "Enojado", "Frío"], ans: 1 },
+      { kind: "Antónimo", q: "Antónimo de LLENO:", opts: ["Repleto", "Vacío", "Ancho", "Alto"], ans: 1 },
+      { kind: "Sinónimo", q: "Sinónimo de ENORME:", opts: ["Gigante", "Pequeño", "Corto", "Débil"], ans: 0 },
+      { kind: "Antónimo", q: "Antónimo de SUBIR:", opts: ["Trepar", "Elevar", "Bajar", "Subir"], ans: 2 }
+    ];
+
+    let state = {
+      pos: 0,
+      hp: 3,
+      maxHp: 3,
+      xp: 0,
+      gold: 0,
+      busy: false
+    };
+
+    const boardEl = document.getElementById("board");
+    const logEl = document.getElementById("log");
+    const diceFace = document.getElementById("diceFace");
+    const btnRoll = document.getElementById("btnRoll");
+    const hpPill = document.getElementById("hpPill");
+    const xpPill = document.getElementById("xpPill");
+    const goldPill = document.getElementById("goldPill");
+
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const modalTag = document.getElementById("modalTag");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalDesc = document.getElementById("modalDesc");
+    const modalOpts = document.getElementById("modalOpts");
+
+    function updateHud() {
+      const level = Math.floor(state.xp / 40) + 1;
+      hpPill.textContent = `❤️ ${state.hp}/${state.maxHp}`;
+      xpPill.textContent = `⭐ Nivel ${level} (${state.xp} XP)`;
+      goldPill.textContent = `🪙 ${state.gold}`;
+    }
+
+    function renderBoard() {
+      boardEl.innerHTML = "";
+      TILE_TYPES.forEach((type, idx) => {
+        const meta = TILE_META[type];
+        const div = document.createElement("div");
+        div.className = `tile ${type}` + (idx === state.pos ? " active" : "");
+        div.innerHTML = `
+          <span class="tile-num">${idx + 1}</span>
+          <span class="tile-icon">${meta.icon}</span>
+          <span>${meta.label}</span>
+          ${idx === state.pos ? '<span class="hero">🧙‍♂️</span>' : ""}
+        `;
+        boardEl.appendChild(div);
+      });
+    }
+
+    function randomMathChallenge() {
+      const mode = Math.floor(Math.random() * 3);
+      let a, b, ans, text;
+      if (mode === 0) {
+        a = Math.floor(Math.random() * 40) + 10;
+        b = Math.floor(Math.random() * 30) + 10;
+        ans = a + b;
+        text = `¿Cuánto es ${a} + ${b}?`;
+      } else if (mode === 1) {
+        a = Math.floor(Math.random() * 9) + 2;
+        b = Math.floor(Math.random() * 9) + 2;
+        ans = a * b;
+        text = `¿Cuánto es ${a} × ${b}?`;
+      } else {
+        b = Math.floor(Math.random() * 8) + 2;
+        ans = Math.floor(Math.random() * 9) + 2;
+        a = b * ans;
+        text = `¿Cuánto es ${a} ÷ ${b}?`;
+      }
+
+      const optsSet = new Set([ans]);
+      while (optsSet.size < 4) {
+        const delta = Math.floor(Math.random() * 11) - 5;
+        if (delta !== 0 && ans + delta > 0) optsSet.add(ans + delta);
+      }
+      const opts = [...optsSet].sort(() => Math.random() - 0.5);
+      return { kind: "Matemáticas", q: text, opts: opts.map(String), ans: opts.indexOf(ans) };
+    }
+
+    function openChallenge(title, desc, challenge, onResult) {
+      modalTag.textContent = challenge.kind.toUpperCase();
+      modalTitle.textContent = title;
+      modalDesc.textContent = desc + " " + challenge.q;
+      modalOpts.innerHTML = "";
+      modalBackdrop.classList.add("show");
+
+      challenge.opts.forEach((label, idx) => {
+        const b = document.createElement("button");
+        b.className = "opt-btn";
+        b.textContent = label;
+        b.addEventListener("click", () => {
+          const all = [...modalOpts.querySelectorAll(".opt-btn")];
+          all.forEach((el, i) => {
+            el.disabled = true;
+            if (i === challenge.ans) el.classList.add("ok");
+          });
+          const ok = idx === challenge.ans;
+          if (!ok) b.classList.add("bad");
+
+          setTimeout(() => {
+            modalBackdrop.classList.remove("show");
+            onResult(ok);
+          }, 700);
+        });
+        modalOpts.appendChild(b);
+      });
+    }
+
+    function triggerTile() {
+      const type = TILE_TYPES[state.pos];
+      if (type === "chest") {
+        const coins = Math.floor(Math.random() * 20) + 15;
+        state.gold += coins;
+        state.xp += 10;
+        logEl.textContent = `💰 ¡Abriste un cofre! Ganaste ${coins} monedas y 10 XP.`;
+        updateHud();
+        state.busy = false;
+        btnRoll.disabled = false;
+        return;
+      }
+
+      if (type === "word") {
+        const ch = WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
+        openChallenge("📚 Reto de Vocabulario", "Responde para ganar XP:", ch, (ok) => {
+          if (ok) {
+            state.xp += 20;
+            state.gold += 10;
+            logEl.textContent = "✅ ¡Acertaste! +20 XP y +10 monedas.";
+          } else {
+            logEl.textContent = "💡 No pasa nada, sigue avanzando en el tablero.";
+          }
+          finishTurn();
+        });
+        return;
+      }
+
+      if (type === "math") {
+        const ch = randomMathChallenge();
+        openChallenge("➗ Reto de Cálculo", "Resuelve rápido:", ch, (ok) => {
+          if (ok) {
+            state.xp += 20;
+            state.gold += 10;
+            logEl.textContent = "✅ ¡Cálculo perfecto! +20 XP y +10 monedas.";
+          } else {
+            logEl.textContent = "💡 Buen intento. Prepárate para el siguiente reto.";
+          }
+          finishTurn();
+        });
+        return;
+      }
+
+      if (type === "enemy" || type === "boss") {
+        const isBoss = type === "boss";
+        const ch = Math.random() < 0.5
+          ? randomMathChallenge()
+          : WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
+        openChallenge(
+          isBoss ? "🐉 ¡Combate Final!" : "👾 ¡Apareció un Duende!",
+          isBoss ? "Vence al Dragón respondiendo bien:" : "Gánale respondiendo bien:",
+          ch,
+          (ok) => {
+            if (ok) {
+              state.xp += isBoss ? 50 : 25;
+              state.gold += isBoss ? 50 : 15;
+              logEl.textContent = isBoss
+                ? "🎉 ¡VENCISTE AL DRAGÓN! Ganaste la aventura."
+                : "⚔️ ¡Derrotaste al Duende! +25 XP y +15 monedas.";
+            } else {
+              state.hp = Math.max(0, state.hp - 1);
+              logEl.textContent = state.hp === 0
+                ? "😵 Te quedaste sin corazones. Pulsa Reiniciar para volver a intentar."
+                : "💥 Fallaste el golpe y perdiste 1 corazón.";
+            }
+            finishTurn(isBoss && ok);
+          }
+        );
+      }
+    }
+
+    function finishTurn(wonBoss = false) {
+      updateHud();
+      if (state.hp === 0 || wonBoss) {
+        btnRoll.disabled = true;
+      } else {
+        btnRoll.disabled = false;
+      }
+      state.busy = false;
+    }
+
+    function rollDice() {
+      if (state.busy || state.hp === 0) return;
+      state.busy = true;
+      btnRoll.disabled = true;
+
+      const roll = Math.floor(Math.random() * 4) + 1; // 1 a 4 para ver más casillas
+      diceFace.textContent = roll;
+      state.pos = Math.min(TOTAL_TILES - 1, state.pos + roll);
+      renderBoard();
+      logEl.textContent = `🎲 Sacaste ${roll} y avanzaste a la casilla ${state.pos + 1}.`;
+
+      setTimeout(triggerTile, 450);
+    }
+
+    function resetGame() {
+      state = { pos: 0, hp: 3, maxHp: 3, xp: 0, gold: 0, busy: false };
+      diceFace.textContent = "🎲";
+      btnRoll.disabled = false;
+      logEl.textContent = "¡Nueva aventura iniciada! Pulsa Tirar dado.";
+      updateHud();
+      renderBoard();
+    }
+
+    btnRoll.addEventListener("click", rollDice);
+    document.getElementById("btnReset").addEventListener("click", resetGame);
+
+    updateHud();
+    renderBoard();
+  </script>
+</body>
+</html>
