@@ -61,3 +61,120 @@ const QUESTIONS = [
   { category: "Lógica", q: "Tengo agujas pero no coso, tengo números pero no cuento. ¿Qué soy?", options: ["Una regla", "Un reloj", "Un cactus", "Un libro"], answer: 1 },
   { category: "Lógica", q: "¿Qué pesa más: un kilo de plumas o un kilo de piedras?", options: ["Las piedras", "Las plumas", "Pesan lo mismo", "Depende del tamaño"], answer: 2 }
 ];
+
+  window.AVENTURA_BANCO = {
+  word: [
+    {
+      kind: "Sinónimo",
+      clue: "Regla: significado igual o muy parecido.",
+      q: "Sinónimo de VALIENTE:",
+      opts: ["Cobarde", "Intrépido", "Tímido", "Lento"],
+      ans: 1
+    },
+    {
+      kind: "Antónimo",
+      clue: "Regla: significado opuesto o contrario.",
+      q: "Antónimo de ANTIGUO:",
+      opts: ["Viejo", "Moderno", "Eterno", "Lejano"],
+      ans: 1
+    },
+    {
+      kind: "Sinónimo",
+      clue: "Regla: significado igual o muy parecido.",
+      q: "Sinónimo de OBSCURO:",
+      opts: ["Luminoso", "Sombrío", "Claro", "Radiante"],
+      ans: 1
+    },
+    {
+      kind: "Antónimo",
+      clue: "Regla: significado opuesto o contrario.",
+      q: "Antónimo de ASCENDER:",
+      opts: ["Subir", "Escalar", "Descender", "Elevar"],
+      ans: 2
+    },
+    {
+      kind: "Oración",
+      clue: "Elige la palabra que completa mejor la frase.",
+      q: "El barco cruzó el mar ___ sin detenerse.",
+      opts: ["velozmente", "apagado", "cuadrado", "dormido"],
+      ans: 0
+    },
+    {
+      kind: "Antónimo",
+      clue: "Regla: significado opuesto o contrario.",
+      q: "Antónimo de GENEROSO:",
+      opts: ["Amable", "Tacaño", "Solidario", "Atento"],
+      ans: 1
+    }
+  ],
+
+  boss: [
+    {
+      kind: "Jefe · Vocabulario",
+      clue: "Piensa en el sentido contrario exacto.",
+      q: "¿Cuál es el antónimo de FRÁGIL?",
+      opts: ["Delicado", "Resistente", "Quebradizo", "Ligero"],
+      ans: 1
+    },
+    {
+      kind: "Jefe · Cálculo",
+      clue: "Resuelve primero la multiplicación o división.",
+      q: "¿Cuánto es (12 × 3) - 6?",
+      opts: ["30", "36", "24", "42"],
+      ans: 0
+    },
+    {
+      kind: "Jefe · Fracciones",
+      clue: "Mitad de una mitad.",
+      q: "¿Cuánto es la mitad de 1/2?",
+      opts: ["1/3", "1/4", "2/4", "3/4"],
+      ans: 1
+    }
+  ]
+};
+
+window.AVENTURA_MATH = function randomMathChallenge() {
+  const mode = Math.floor(Math.random() * 4);
+  let a, b, ans, text, clue;
+
+  if (mode === 0) {
+    a = Math.floor(Math.random() * 60) + 25;
+    b = Math.floor(Math.random() * 40) + 15;
+    ans = a + b;
+    clue = "Suma por decenas para ir más rápido.";
+    text = `¿Cuánto es ${a} + ${b}?`;
+  } else if (mode === 1) {
+    a = Math.floor(Math.random() * 80) + 40;
+    b = Math.floor(Math.random() * 35) + 10;
+    ans = a - b;
+    clue = "Completa de la resta hacia el número mayor.";
+    text = `¿Cuánto es ${a} - ${b}?`;
+  } else if (mode === 2) {
+    a = Math.floor(Math.random() * 10) + 3;
+    b = Math.floor(Math.random() * 9) + 2;
+    ans = a * b;
+    clue = "Recuerda la tabla del " + b + ".";
+    text = `¿Cuánto es ${a} × ${b}?`;
+  } else {
+    b = Math.floor(Math.random() * 9) + 2; // divisor 2..10
+    ans = Math.floor(Math.random() * 11) + 2;
+    a = b * ans;
+    clue = `¿Qué número por ${b} da ${a}?`;
+    text = `¿Cuánto es ${a} ÷ ${b}?`;
+  }
+
+  const optsSet = new Set([ans]);
+  while (optsSet.size < 4) {
+    const delta = Math.floor(Math.random() * 13) - 6;
+    if (delta !== 0 && ans + delta > 0) optsSet.add(ans + delta);
+  }
+  const opts = [...optsSet].sort(() => Math.random() - 0.5);
+
+  return {
+    kind: "Matemáticas",
+    clue,
+    q: text,
+    opts: opts.map(String),
+    ans: opts.indexOf(ans)
+  };
+};

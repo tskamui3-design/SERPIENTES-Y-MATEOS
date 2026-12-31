@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pesca del Saber · Etapa RPG</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+      padding: 10px;
+    }
+    .hud {
+      width: 100%;
+      max-width: 520px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: #1e293b;
+      border: 2px solid #334155;
+      border-radius: 16px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .pill {
+      background: #0b1324;
+      border: 1px solid #475569;
+      border-radius: 999px;
+      padding: 5px 10px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .btn-ghost {
+      background: transparent;
+      border: 1px solid #475569;
+      color: #cbd5e1;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      max-width: 520px;
+      height: 540px;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 3px solid #334155;
+      background: #0284c7;
+      touch-action: none;
+    }
+    canvas { display: block; width: 100%; height: 100%; }
+
+    /* Botón central de lanzar */
+    .play-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      align-items: center;
+      padding: 20px 14px 16px;
+      pointer-events: none;
+    }
+    .play-overlay.hidden { display: none; }
+    .play-btn {
+      pointer-events: auto;
+      margin-top: 95px;
+      width: 112px;
+      height: 112px;
+      border-radius: 999px;
+      border: 5px solid #fde047;
+      background: linear-gradient(180deg, #f59e0b, #b45309);
+      color: #fff;
+      font-size: 20px;
+      font-weight: 900;
+      cursor: pointer;
+      box-shadow: 0 10px 24px rgba(0,0,0,0.45);
+    }
+
+    /* Barra de 3 tarjetas estilo Tiny Fishing */
+    .upgrades {
+      pointer-events: auto;
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.85);
+      border-radius: 16px;
+      padding: 8px;
+      border: 2px solid #38bdf8;
+    }
+    .upg-card {
+      background: #f8fafc;
+      color: #0f172a;
+      border-radius: 12px;
+      padding: 8px 6px;
+      text-align: center;
+      cursor: pointer;
+      border: 3px solid #cbd5e1;
+      transition: transform 0.1s ease;
+    }
+    .upg-card:active { transform: scale(0.95); }
+    .upg-title { font-size: 11px; font-weight: 900; color: #0369a1; text-transform: uppercase; }
+    .upg-icon { font-size: 26px; margin: 2px 0; }
+    .upg-val { font-size: 13px; font-weight: 900; }
+    .upg-cost {
+      margin-top: 4px;
+      background: #f59e0b;
+      color: #fff;
+      border-radius: 8px;
+      padding: 4px;
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    /* Modal de pregunta */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 30;
+    }
+    .modal-backdrop.show { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: #1e293b;
+      border: 3px solid #38bdf8;
+      border-radius: 20px;
+      padding: 18px;
+    }
+    .modal h2 { margin: 0 0 6px; font-size: 19px; }
+    .modal p { margin: 0 0 12px; color: #cbd5e1; font-size: 15px; }
+    .opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .opt-btn {
+      min-height: 50px;
+      border-radius: 12px;
+      border: 2px solid #475569;
+      background: #273549;
+      color: #fff;
+      font-weight: 800;
+      font-size: 15px;
+      cursor: pointer;
+    }
+    .opt-btn.ok { background: #15803d; border-color: #4ade80; }
+    .opt-btn.bad { background: #b91c1c; border-color: #f87171; }
+  </style>
+</head>
+<body>
+  <div class="hud">
+    <div style="display:flex; gap:6px; align-items:center;">
+      <span class="pill" id="scorePill">⭐ 0 pts</span>
+      <span class="pill" id="bestPill">🏆 0</span>
+    </div>
+    <button class="btn-ghost" onclick="window.location.href='aventura.html'">⬅ Mapa</button>
+  </div>
+
+  <div class="stage">
+    <canvas id="gameCanvas" width="520" height="540"></canvas>
+
+    <div class="play-overlay" id="overlay">
+      <button class="play-btn" id="btnCast">🎣<br>LANZAR</button>
+
+      <div class="upgrades">
+        <div class="upg-card" data-upg="cap">
+          <div class="upg-title">Más peces</div>
+          <div class="upg-icon">🐟</div>
+          <div class="upg-val" id="valCap">3 peces</div>
+          <div class="upg-cost" id="costCap">1 pregunta</div>
+        </div>
+        <div class="upg-card" data-upg="depth">
+          <div class="upg-title">Profundidad</div>
+          <div class="upg-icon">🪝</div>
+          <div class="upg-val" id="valDepth">30 m</div>
+          <div class="upg-cost" id="costDepth">1 pregunta</div>
+        </div>
+        <div class="upg-card" data-upg="bonus">
+          <div class="upg-title">Bonus pts</div>
+          <div class="upg-icon">✨</div>
+          <div class="upg-val" id="valBonus">x1.0</div>
+          <div class="upg-cost" id="costBonus">1 pregunta</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <h2 id="modalTitle">Mejora</h2>
+      <p id="modalDesc"></p>
+      <div class="opts" id="modalOpts"></div>
+    </div>
+  </div>
+
+  <!-- Usa tu banco de preguntas si está en la misma carpeta -->
+  <script src="preguntas.js"></script>
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.getElementById("overlay");
+    const scorePill = document.getElementById("scorePill");
+    const bestPill = document.getElementById("bestPill");
+
+    const state = {
+      score: 0,
+      best: Number(localStorage.getItem("pesca_best") || 0),
+      capLvl: 1,
+      depthLvl: 1,
+      bonusLvl: 1,
+      mode: "idle", // idle | down | up
+      hookX: canvas.width / 2,
+      hookY: 110,
+      cameraY: 0,
+      caught: [],
+      fishes: []
+    };
+
+    const getMaxCap = () => 2 + state.capLvl;            // 3, 4, 5...
+    const getMaxDepthM = () => 15 + state.depthLvl * 15; // 30m, 45m, 60m...
+    const getBonusMult = () => 1 + (state.bonusLvl - 1) * 0.25;
+    const getUpgReq = (lvl) => Math.min(3, lvl);         // 1 a 3 aciertos
+
+    function updateUI() {
+      scorePill.textContent = `⭐ ${Math.round(state.score)} pts`;
+      bestPill.textContent = `🏆 ${Math.round(state.best)}`;
+      document.getElementById("valCap").textContent = `${getMaxCap()} peces`;
+      document.getElementById("valDepth").textContent = `${getMaxDepthM()} m`;
+      document.getElementById("valBonus").textContent = `x${getBonusMult().toFixed(2)}`;
+      document.getElementById("costCap").textContent = `${getUpgReq(state.capLvl)} preg.`;
+      document.getElementById("costDepth").textContent = `${getUpgReq(state.depthLvl)} preg.`;
+      document.getElementById("costBonus").textContent = `${getUpgReq(state.bonusLvl)} preg.`;
+    }
+
+    function spawnFishes() {
+      state.fishes = [];
+      const maxPx = getMaxDepthM() * 14;
+      for (let i = 0; i < 24; i++) {
+        const y = 210 + Math.random() * maxPx;
+        const rare = y > maxPx * 0.6;
+        state.fishes.push({
+          x: Math.random() * (canvas.width - 40) + 20,
+          y,
+          vx: (Math.random() < 0.5 ? -1 : 1) * (1.2 + Math.random() * 1.6),
+          emoji: rare ? "🐠" : (Math.random() < 0.3 ? "🐡" : "🐟"),
+          pts: rare ? 25 : 10,
+          caught: false
+        });
+      }
+    }
+
+    function startCast() {
+      if (state.mode !== "idle") return;
+      overlay.classList.add("hidden");
+      spawnFishes();
+      state.caught = [];
+      state.hookX = canvas.width / 2;
+      state.hookY = 120;
+      state.cameraY = 0;
+      state.mode = "down";
+    }
+
+    // Mover anzuelo con dedo o mouse
+    function moveHook(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const x = ((clientX - rect.left) / rect.width) * canvas.width;
+      state.hookX = Math.max(24, Math.min(canvas.width - 24, x));
+    }
+    canvas.addEventListener("pointermove", (e) => { if (state.mode !== "idle") moveHook(e.clientX); });
+    canvas.addEventListener("pointerdown", (e) => { if (state.mode !== "idle") moveHook(e.clientX); });
+
+    function loop() {
+      const maxPx = getMaxDepthM() * 14 + 120;
+      if (state.mode === "down") {
+        state.hookY += 6;
+        if (state.hookY >= maxPx) state.mode = "up";
+      } else if (state.mode === "up") {
+        state.hookY -= 4.2;
+        if (state.hookY <= 120) {
+          finishCast();
+        }
+      }
+
+      // Cámara sigue al anzuelo
+      state.cameraY = Math.max(0, state.hookY - 260);
+
+      // Mover peces y detectar captura al subir
+      state.fishes.forEach((f) => {
+        if (f.caught) return;
+        f.x += f.vx;
+        if (f.x < 18 || f.x > canvas.width - 18) f.vx *= -1;
+        if (state.mode === "up" && state.caught.length < getMaxCap()) {
+          if (Math.hypot(f.x - state.hookX, f.y - state.hookY) < 28) {
+            f.caught = true;
+            state.caught.push(f);
+          }
+        }
+      });
+
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function draw() {
+      // Cielo y agua
+      ctx.fillStyle = "#1e3a5f";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(0, -state.cameraY);
+
+      // Superficie
+      ctx.fillStyle = "#0ea5e9";
+      ctx.fillRect(0, 120, canvas.width, 3000);
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(0, 320, canvas.width, 3000);
+      ctx.fillStyle = "#0369a1";
+      ctx.fillRect(0, 620, canvas.width, 3000);
+
+      // Pescador en lancha
+      ctx.font = "44px serif";
+      ctx.textAlign = "center";
+      ctx.fillText("🚣", canvas.width / 2, 118);
+
+      // Línea y anzuelo
+      ctx.strokeStyle = "#f8fafc";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, 108);
+      ctx.lineTo(state.hookX, state.hookY);
+      ctx.stroke();
+
+      ctx.font = "28px serif";
+      ctx.fillText("🪝", state.hookX, state.hookY + 10);
+
+      // Peces atrapados en el anzuelo
+      state.caught.forEach((f, idx) => {
+        ctx.fillText(f.emoji, state.hookX + (idx % 2 === 0 ? -10 : 10), state.hookY + 26 + idx * 14);
+      });
+
+      // Peces nadando
+      state.fishes.forEach((f) => {
+        if (!f.caught) ctx.fillText(f.emoji, f.x, f.y);
+      });
+
+      ctx.restore();
+    }
+
+    function finishCast() {
+      state.mode = "idle";
+      const gained = state.caught.reduce((s, f) => s + f.pts, 0) * getBonusMult();
+      state.score += gained;
+      if (state.score > state.best) {
+        state.best = state.score;
+        localStorage.setItem("pesca_best", String(Math.round(state.best)));
+      }
+      updateUI();
+      overlay.classList.remove("hidden");
+    }
+
+    // --- Sistema de mejoras por preguntas ---
+    function getChallenge() {
+      if (window.AVENTURA_MATH && Math.random() < 0.6) return window.AVENTURA_MATH();
+      if (window.AVENTURA_BANCO && window.AVENTURA_BANCO.word) {
+        const list = window.AVENTURA_BANCO.word;
+        return list[Math.floor(Math.random() * list.length)];
+      }
+      const a = Math.floor(Math.random() * 8) + 2, b = Math.floor(Math.random() * 8) + 2;
+      const ans = a * b;
+      const opts = [ans, ans + 2, ans - 2, ans + 4].sort(() => Math.random() - 0.5);
+      return { kind: "Cálculo", q: `¿Cuánto es ${a} × ${b}?`, opts: opts.map(String), ans: opts.indexOf(ans) };
+    }
+
+    function askUpgradeQuiz(upgKey, remaining) {
+      const ch = getChallenge();
+      const backdrop = document.getElementById("modalBackdrop");
+      document.getElementById("modalTitle").textContent = `Mejora (${remaining} restante${remaining > 1 ? "s" : ""})`;
+      document.getElementById("modalDesc").textContent = ch.q;
+      const optsEl = document.getElementById("modalOpts");
+      optsEl.innerHTML = "";
+      backdrop.classList.add("show");
+
+      ch.opts.forEach((label, idx) => {
+        const b = document.createElement("button");
+        b.className = "opt-btn";
+        b.textContent = label;
+        b.onclick = () => {
+          const ok = idx === ch.ans;
+          b.classList.add(ok ? "ok" : "bad");
+          setTimeout(() => {
+            if (!ok) {
+              backdrop.classList.remove("show");
+              return;
+            }
+            if (remaining > 1) {
+              askUpgradeQuiz(upgKey, remaining - 1);
+            } else {
+              backdrop.classList.remove("show");
+              if (upgKey === "cap") state.capLvl++;
+              if (upgKey === "depth") state.depthLvl++;
+              if (upgKey === "bonus") state.bonusLvl++;
+              updateUI();
+            }
+          }, 450);
+        };
+        optsEl.appendChild(b);
+      });
+    }
+
+    document.querySelectorAll(".upg-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const key = card.dataset.upg;
+        const lvl = key === "cap" ? state.capLvl : key === "depth" ? state.depthLvl : state.bonusLvl;
+        askUpgradeQuiz(key, getUpgReq(lvl));
+      });
+    });
+
+    document.getElementById("btnCast").addEventListener("click", startCast);
+    updateUI();
+    loop();
+  </script>
+</body>
+</html>

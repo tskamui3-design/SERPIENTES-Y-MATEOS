@@ -74,77 +74,6 @@
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
     .btn-ghost { background: transparent; border: 1px solid #475569; color: var(--muted); padding: 8px 12px; font-size: 13px; }
     .btn-gold { background: #b45309; }
-
-    /* Mapa 2D tipo tablero RPG */
-    .map-card {
-      background: linear-gradient(180deg, #1b4332 0%, #143627 100%);
-      border: 3px solid #2d6a4f;
-      border-radius: 22px;
-      padding: 16px;
-      box-shadow: inset 0 0 30px rgba(0, 0, 0, 0.35);
-    }
-
-    .board {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 10px;
-    }
-
-    @media (max-width: 600px) {
-      .board { grid-template-columns: repeat(4, 1fr); gap: 8px; }
-    }
-
-    .tile {
-      position: relative;
-      min-height: 78px;
-      border-radius: 16px;
-      background: rgba(15, 23, 42, 0.55);
-      border: 2px solid rgba(148, 163, 184, 0.35);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      text-align: center;
-      padding: 6px;
-      font-size: 12px;
-      font-weight: 800;
-    }
-
-    .tile.start { background: rgba(34, 197, 94, 0.25); border-color: #4ade80; }
-    .tile.math { background: rgba(56, 189, 248, 0.2); border-color: #38bdf8; }
-    .tile.word { background: rgba(167, 139, 250, 0.22); border-color: #a78bfa; }
-    .tile.enemy { background: rgba(239, 68, 68, 0.22); border-color: #f87171; }
-    .tile.chest { background: rgba(245, 158, 11, 0.25); border-color: #fbbf24; }
-    .tile.boss { background: rgba(220, 38, 38, 0.35); border-color: #fca5a5; }
-    .tile.active {
-      box-shadow: 0 0 0 3px #fde047, 0 0 18px rgba(253, 224, 71, 0.7);
-      transform: scale(1.04);
-      z-index: 2;
-    }
-
-    .tile-num {
-      position: absolute;
-      top: 4px;
-      left: 7px;
-      font-size: 11px;
-      color: rgba(255,255,255,0.7);
-    }
-
-    .tile-icon { font-size: 24px; line-height: 1.1; }
-    .hero {
-      position: absolute;
-      bottom: -4px;
-      right: 4px;
-      font-size: 28px;
-      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.6));
-      animation: bounce 0.8s infinite alternate ease-in-out;
-    }
-
-    @keyframes bounce {
-      from { transform: translateY(0); }
-      to { transform: translateY(-4px); }
-    }
-
     .controls {
       display: flex;
       flex-wrap: wrap;
@@ -238,6 +167,64 @@
     }
     .opt-btn.ok { background: #15803d; border-color: #4ade80; }
     .opt-btn.bad { background: #b91c1c; border-color: #f87171; }
+    .world-scroll {
+      max-height: 68vh;
+      overflow-y: auto;
+      border-radius: 22px;
+      border: 3px solid #334155;
+      background: #050816;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .world-stage {
+      position: relative;
+      width: 100%;
+    }
+
+    .world-img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    .world-lines {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+
+    .world-nodes {
+      position: absolute;
+      inset: 0;
+    }
+
+    .node-btn {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      width: 46px;
+      height: 46px;
+      border-radius: 999px;
+      border: 3px solid #f8fafc;
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      font-weight: 900;
+      font-size: 13px;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+    }
+
+    .node-btn.done { background: #15803d; border-color: #86efac; }
+    .node-btn.current {
+      background: #eab308;
+      color: #0f172a;
+      border-color: #fef08a;
+      transform: translate(-50%, -50%) scale(1.18);
+    }
+    .node-btn.locked { opacity: 0.65; border-style: dashed; }
   </style>
 </head>
 <body>
@@ -255,8 +242,12 @@
       </div>
     </div>
 
-    <div class="map-card">
-      <div class="board" id="board"></div>
+    <div class="world-scroll" id="worldScroll">
+      <div class="world-stage">
+        <img src="assets/img/mapa_fantastico.png" alt="Mapa de aventura" class="world-img" />
+        <svg class="world-lines" id="worldLines" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+        <div class="world-nodes" id="worldNodes"></div>
+      </div>
     </div>
 
     <div class="controls">
@@ -280,24 +271,52 @@
   </div>
 
   <script>
-    const TOTAL_TILES = 20;
-
-    // Tipo de cada casilla (0 a 19)
-    const TILE_TYPES = [
-      "start", "math", "word", "chest", "enemy",
-      "math", "word", "enemy", "chest", "math",
-      "word", "enemy", "math", "chest", "word",
-      "enemy", "math", "word", "chest", "boss"
+    const NODES = [
+      { id: 0, x: 50, y: 93, type: "start", label: "Portal" },
+      { id: 1, x: 22, y: 84, type: "enemy", label: "Kraken" },
+      { id: 2, x: 80, y: 79, type: "chest", label: "Cofre" },
+      { id: 3, x: 36, y: 71, type: "word",  label: "Ruinas" },
+      { id: 4, x: 64, y: 66, type: "boss",  label: "Volcán" },
+      { id: 5, x: 48, y: 58, type: "math",  label: "Bosque" },
+      { id: 6, x: 78, y: 52, type: "chest", label: "Pirámide" },
+      { id: 7, x: 27, y: 44, type: "word",  label: "Castillo" },
+      { id: 8, x: 51, y: 39, type: "math",  label: "Río" },
+      { id: 9, x: 56, y: 30, type: "chest", label: "Ciudadela" },
+      { id: 10, x: 83, y: 26, type: "math", label: "Tótem" },
+      { id: 11, x: 22, y: 20, type: "enemy", label: "Torre" },
+      { id: 12, x: 54, y: 14, type: "boss",  label: "Hielo" },
+      { id: 13, x: 79, y: 8,  type: "word",  label: "Cielo" },
+      { id: 14, x: 50, y: 4,  type: "boss",  label: "Estrella" }
     ];
 
-    const TILE_META = {
-      start: { icon: "🏕️", label: "Inicio" },
-      math:  { icon: "➗", label: "Cálculo" },
-      word:  { icon: "📚", label: "Palabra" },
-      enemy: { icon: "👾", label: "Duende" },
-      chest: { icon: "💰", label: "Cofre" },
-      boss:  { icon: "🐉", label: "Dragón" }
-    };
+    function renderWorld(currentPos, maxUnlocked) {
+      const linesEl = document.getElementById("worldLines");
+      const nodesEl = document.getElementById("worldNodes");
+
+      const pts = NODES.map(n => `${n.x},${n.y}`).join(" ");
+      linesEl.innerHTML = `<polyline points="${pts}" fill="none" stroke="#fde047" stroke-width="0.9" stroke-dasharray="1.8 1.4" opacity="0.9" />`;
+
+      nodesEl.innerHTML = "";
+      NODES.forEach((n, i) => {
+        const btn = document.createElement("button");
+        btn.className = "node-btn";
+        if (i < currentPos) btn.classList.add("done");
+        else if (i === currentPos) btn.classList.add("current");
+        else if (i > maxUnlocked) btn.classList.add("locked");
+
+        btn.style.left = `${n.x}%`;
+        btn.style.top = `${n.y}%`;
+        btn.title = `${i + 1}. ${n.label}`;
+        btn.textContent = i + 1;
+        btn.addEventListener("click", () => onNodeClick(i));
+        nodesEl.appendChild(btn);
+      });
+
+      const active = nodesEl.children[currentPos];
+      if (active) active.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    const TOTAL_TILES = NODES.length;
+    const TILE_TYPES = NODES.map((node) => node.type);
 
     const WORD_BANK = [
       { kind: "Sinónimo", q: "Sinónimo de RÁPIDO:", opts: ["Lento", "Veloz", "Pesado", "Bajo"], ans: 1 },
@@ -317,7 +336,6 @@
       busy: false
     };
 
-    const boardEl = document.getElementById("board");
     const logEl = document.getElementById("log");
     const diceFace = document.getElementById("diceFace");
     const btnRoll = document.getElementById("btnRoll");
@@ -338,20 +356,24 @@
       goldPill.textContent = `🪙 ${state.gold}`;
     }
 
+    let maxUnlocked = 0;
+    let gameWon = false;
+
+    function onNodeClick(index) {
+      if (state.busy || state.hp === 0 || gameWon) return;
+      if (index > maxUnlocked) {
+        logEl.textContent = "🔒 Aún no desbloqueas esa zona. ¡Sigue avanzando con el dado!";
+        return;
+      }
+      state.pos = index;
+      renderWorld(state.pos, maxUnlocked);
+      state.busy = true;
+      btnRoll.disabled = true;
+      triggerTile();
+    }
+
     function renderBoard() {
-      boardEl.innerHTML = "";
-      TILE_TYPES.forEach((type, idx) => {
-        const meta = TILE_META[type];
-        const div = document.createElement("div");
-        div.className = `tile ${type}` + (idx === state.pos ? " active" : "");
-        div.innerHTML = `
-          <span class="tile-num">${idx + 1}</span>
-          <span class="tile-icon">${meta.icon}</span>
-          <span>${meta.label}</span>
-          ${idx === state.pos ? '<span class="hero">🧙‍♂️</span>' : ""}
-        `;
-        boardEl.appendChild(div);
-      });
+      renderWorld(state.pos, maxUnlocked);
     }
 
     function randomMathChallenge() {
@@ -414,6 +436,12 @@
 
     function triggerTile() {
       const type = TILE_TYPES[state.pos];
+      if (type === "start") {
+        logEl.textContent = "🏕️ Llegaste al portal. ¡Tira el dado para comenzar!";
+        finishTurn();
+        return;
+      }
+
       if (type === "chest") {
         const coins = Math.floor(Math.random() * 20) + 15;
         state.gold += coins;
@@ -457,27 +485,30 @@
 
       if (type === "enemy" || type === "boss") {
         const isBoss = type === "boss";
+        const isFinalBoss = state.pos === TOTAL_TILES - 1;
         const ch = Math.random() < 0.5
           ? randomMathChallenge()
           : WORD_BANK[Math.floor(Math.random() * WORD_BANK.length)];
         openChallenge(
-          isBoss ? "🐉 ¡Combate Final!" : "👾 ¡Apareció un Duende!",
-          isBoss ? "Vence al Dragón respondiendo bien:" : "Gánale respondiendo bien:",
+          isFinalBoss ? "🐉 ¡Combate Final!" : isBoss ? "🔥 ¡Jefe de zona!" : "👾 ¡Apareció un Duende!",
+          isFinalBoss ? "Vence al Dragón respondiendo bien:" : "Gánale respondiendo bien:",
           ch,
           (ok) => {
             if (ok) {
               state.xp += isBoss ? 50 : 25;
               state.gold += isBoss ? 50 : 15;
-              logEl.textContent = isBoss
+              logEl.textContent = isFinalBoss
                 ? "🎉 ¡VENCISTE AL DRAGÓN! Ganaste la aventura."
-                : "⚔️ ¡Derrotaste al Duende! +25 XP y +15 monedas.";
+                : isBoss
+                  ? "⚔️ ¡Venciste al jefe de zona! +50 XP y +50 monedas."
+                  : "⚔️ ¡Derrotaste al Duende! +25 XP y +15 monedas.";
             } else {
               state.hp = Math.max(0, state.hp - 1);
               logEl.textContent = state.hp === 0
                 ? "😵 Te quedaste sin corazones. Pulsa Reiniciar para volver a intentar."
                 : "💥 Fallaste el golpe y perdiste 1 corazón.";
             }
-            finishTurn(isBoss && ok);
+            finishTurn(isFinalBoss && ok);
           }
         );
       }
@@ -485,6 +516,7 @@
 
     function finishTurn(wonBoss = false) {
       updateHud();
+      if (wonBoss) gameWon = true;
       if (state.hp === 0 || wonBoss) {
         btnRoll.disabled = true;
       } else {
@@ -494,13 +526,14 @@
     }
 
     function rollDice() {
-      if (state.busy || state.hp === 0) return;
+      if (state.busy || state.hp === 0 || gameWon) return;
       state.busy = true;
       btnRoll.disabled = true;
 
       const roll = Math.floor(Math.random() * 4) + 1; // 1 a 4 para ver más casillas
       diceFace.textContent = roll;
       state.pos = Math.min(TOTAL_TILES - 1, state.pos + roll);
+      maxUnlocked = Math.max(maxUnlocked, state.pos);
       renderBoard();
       logEl.textContent = `🎲 Sacaste ${roll} y avanzaste a la casilla ${state.pos + 1}.`;
 
@@ -509,6 +542,8 @@
 
     function resetGame() {
       state = { pos: 0, hp: 3, maxHp: 3, xp: 0, gold: 0, busy: false };
+      maxUnlocked = 0;
+      gameWon = false;
       diceFace.textContent = "🎲";
       btnRoll.disabled = false;
       logEl.textContent = "¡Nueva aventura iniciada! Pulsa Tirar dado.";
